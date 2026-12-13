@@ -68,6 +68,8 @@ This draft wires no model and makes no paid request; a request that
 needs one says so plainly. Also planned: composing from scratch and
 deeper beat-fine aiming in conversation.
 
+Tracked as issues #1 and #2.
+
 ## Develop
 
 ```sh
