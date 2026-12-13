@@ -5,8 +5,6 @@ words you have; denting turns that into written notes you can hear,
 revise and take away as a real `.mid` file, plus handover notes a
 professional musician can pick up and finish.
 
-The roadmap is the [Planned, not built yet](#planned-not-built-yet): one line per item, each pointing at its issue.
-
 Built to the spec *Tell Your Story With Music: Customer Stories and
 Product Spec* by [Christoforus Yoga Haryanto](https://github.com/cyharyanto)
 ([cyharyanto.com](https://www.cyharyanto.com)), used under
@@ -17,6 +15,8 @@ is the product built on it; the spec's author does not endorse denting.
 Status: **early draft (v0.1.0)**.
 
 Try it: <https://vanipy.com/denting/> (GitHub Pages from this repo's `index.html`).
+
+The roadmap is the [Planned, not built yet](#planned-not-built-yet): one line per item, each pointing at its issue.
 
 ## What works today
 
