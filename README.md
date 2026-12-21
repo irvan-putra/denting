@@ -16,6 +16,9 @@ Status: **early draft (v0.1.0)**.
 
 Try it: <https://vanipy.com/denting/> (GitHub Pages from this repo's `index.html`).
 
+New here? [Your first song in denting](docs/first-song.md) walks the same
+steps as the guide inside the app, with what to press and what to expect.
+
 The roadmap is the [Planned, not built yet](#planned-not-built-yet): one line per item, each pointing at its issue.
 
 ## What works today
@@ -80,7 +83,7 @@ Tracked as issues #1, #2 and #3.
 ## Develop
 
 ```sh
-node tests/run.js   # 110 unit tests
+node tests/run.js   # 169 unit tests
 # interop: the export is opened by two independent MIDI implementations
 # (Python mido and JS @tonejs/midi), in CI
 node tests/export-fixture.js /tmp/f.mid && python3 tests/interop_mido.py /tmp/f.mid   # independent read via mido, no dependencies
