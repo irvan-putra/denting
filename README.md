@@ -72,6 +72,9 @@ beat-fine aiming in conversation, and the aim drawn where it applies, as a
 band over the score you can drag so the range you hear is the range you see.
 Background: [Drawing dynamic visualizations](https://vanipy.com/kaji/drawing-dynamic-visualizations/).
 
+The one model looked at for that so far, YuE2, is written up in Kaji:
+[YuE2: lyrics in, a finished song out](https://vanipy.com/kaji/yue/).
+
 Tracked as issues #1, #2 and #3.
 
 ## Develop
