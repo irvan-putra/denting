@@ -67,10 +67,12 @@ The AI music director itself. The spec requires an AI model to do the
 musical work, but which model, which platform and who pays for each
 request are open questions (see [docs/decisions.md](docs/decisions.md)).
 This draft wires no model and makes no paid request; a request that
-needs one says so plainly. Also planned: composing from scratch and
-deeper beat-fine aiming in conversation.
+needs one says so plainly. Also planned: composing from scratch, deeper
+beat-fine aiming in conversation, and the aim drawn where it applies, as a
+band over the score you can drag so the range you hear is the range you see.
+Background: [Drawing dynamic visualizations](https://vanipy.com/kaji/drawing-dynamic-visualizations/).
 
-Tracked as issues #1 and #2.
+Tracked as issues #1, #2 and #3.
 
 ## Develop
 
