@@ -82,6 +82,9 @@ Tracked as issues #1, #2 and #3.
 
 ## Develop
 
+After cloning, run `sh ci/install-hooks.sh` once, so the identity check runs
+before every commit.
+
 ```sh
 node tests/run.js   # 169 unit tests
 # interop: the export is opened by two independent MIDI implementations
