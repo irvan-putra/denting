@@ -105,4 +105,12 @@ docs/spec/ATTRIBUTION.md.
 
 ---
 
+## Roadmap
+
+One line per open item, and the line points at the issue that carries it.
+
+- [#1 The AI music director](https://github.com/irvan-putra/denting/issues/1)
+- [#2 Composing from scratch and beat-fine aiming](https://github.com/irvan-putra/denting/issues/2)
+- [#3 Aim on the drawing: the range you hear is the range you see](https://github.com/irvan-putra/denting/issues/3)
+
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
