@@ -1,4 +1,6 @@
-const {chromium}=require('/usr/share/code/resources/app/node_modules/playwright-core');
+// playwright-core from the repo's own install, falling back to the editor's
+// bundled copy for a machine that has no local install.
+const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
 const {spawn}=require('child_process');
 const BASE=process.argv[2];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));

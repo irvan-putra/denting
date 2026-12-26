@@ -2,7 +2,9 @@
 // chord fix (v0.4.19): load the dense-harmony Epic export and the clean
 // Balonku example, render the real score, save screenshots, assert the
 // ABC text carries tied segments and no error box appears.
-const {chromium} = require('/usr/share/code/resources/app/node_modules/playwright-core');
+// playwright-core from the repo's own install, falling back to the editor's
+// bundled copy for a machine that has no local install.
+const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
 const {spawn} = require('child_process');
 const BASE = process.argv[2];
 const SHOTS = process.argv[3] || '/tmp/score-chords';
