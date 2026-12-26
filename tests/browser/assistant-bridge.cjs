@@ -1,6 +1,7 @@
 // playwright-core from the repo's own install, falling back to the editor's
 // bundled copy for a machine that has no local install.
 const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
 const {spawn}=require('child_process');
 const BASE=process.argv[2];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -9,6 +10,7 @@ let server=null;
 if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8130','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
 const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox'],headless:true});
 const p=await (await b.newContext({viewport:{width:1200,height:1000}})).newPage();
+await cov.start(p);
 const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
 await p.goto(BASE+'/?fresh=bridge'+Date.now(),{waitUntil:'networkidle'});
@@ -45,6 +47,8 @@ await delay(300);
 ok('real plan applies',(await p.locator('#status').textContent()).toLowerCase().includes('tempo'),await p.locator('#status').textContent());
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
+await cov.stop(p);
+cov.write('assistant-bridge');
 await b.close();if(server)server.kill();
 process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
 })().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});

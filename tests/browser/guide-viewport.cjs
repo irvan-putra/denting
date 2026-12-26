@@ -1,6 +1,7 @@
 // playwright-core from the repo's own install, falling back to the editor's
 // bundled copy for a machine that has no local install.
 const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
 const {spawn}=require('child_process');
 const BASE=process.argv[2];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -12,6 +13,7 @@ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--
 const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
 for(const vp of [{width:1200,height:1000,name:'desktop'},{width:390,height:844,name:'mobile'}]){
   const p=await (await b.newContext({viewport:vp})).newPage();
+await cov.start(p);
   const errs=[];p.on('pageerror',e=>errs.push(e.message));
   await p.goto(BASE+'/?fresh=scroll'+Date.now(),{waitUntil:'networkidle'});
   await p.locator('#guideBtn').click();
@@ -33,6 +35,8 @@ for(const vp of [{width:1200,height:1000,name:'desktop'},{width:390,height:844,n
   await p.context().close();
 }
 console.log(results.join('\n'));
+await cov.stop(p);
+cov.write('guide-viewport');
 await b.close();if(server)server.kill();
 process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
 })().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});

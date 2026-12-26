@@ -1,6 +1,7 @@
 // playwright-core from the repo's own install, falling back to the editor's
 // bundled copy for a machine that has no local install.
 const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
 const {spawn}=require('child_process');
 const BASE=process.argv[2];const SHOT=process.argv[3];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -10,6 +11,7 @@ if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8127'
 const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
 const ctx=await b.newContext({viewport:{width:1200,height:1000},permissions:['clipboard-read','clipboard-write'],acceptDownloads:true});
 const p=await ctx.newPage();
+await cov.start(p);
 const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
 const stepTitle=()=>p.locator('#guidePanel .guide-title').textContent();
@@ -64,6 +66,8 @@ await p.locator('#guidePanel .guide-stop').click();
 ok('stop hides panel',!(await p.locator('#guidePanel').isVisible()));
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
+await cov.stop(p);
+cov.write('guide-flow');
 await b.close();if(server)server.kill();
 process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
 })().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});

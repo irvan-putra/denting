@@ -5,6 +5,7 @@
 // playwright-core from the repo's own install, falling back to the editor's
 // bundled copy for a machine that has no local install.
 const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
 const {spawn} = require('child_process');
 const BASE = process.argv[2];
 const SHOTS = process.argv[3] || '/tmp/score-chords';
@@ -17,6 +18,7 @@ let server = null;
   }
   const b = await chromium.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: true});
   const p = await (await b.newContext({viewport: {width: 900, height: 1200}})).newPage();
+await cov.start(p);
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('dialog', d => d.accept()); // replacing the loaded piece asks a confirm()
   const results = []; const ok = (n, c, x = '') => results.push((c ? 'PASS' : 'FAIL') + ' ' + n + (x ? ' :: ' + x : ''));
@@ -51,6 +53,8 @@ let server = null;
 
   ok('no page errors', errs.length === 0, errs.join('|'));
   console.log(results.join('\n'));
+  await cov.stop(p);
+  cov.write('score-chords');
   await b.close(); if (server) server.kill();
   process.exit(results.some(r => r.startsWith('FAIL')) ? 1 : 0);
 })().catch(e => {console.error('HARNESS FAIL', e); if (server) server.kill(); process.exit(2);});
