@@ -32,10 +32,12 @@ await cov.start(p);
     if(i<TARGETS.length-1) await p.locator('#guidePanel .guide-next').click();
   }
   ok(vp.name+' no page errors',errs.length===0,errs.join('|'));
+  // Stop while the page is still open: coverage comes off the page, and p is scoped to this
+  // loop body, so the call belongs here rather than after the loop where it cannot see it.
+  await cov.stop(p);
   await p.context().close();
 }
 console.log(results.join('\n'));
-await cov.stop(p);
 cov.write('guide-viewport');
 await b.close();if(server)server.kill();
 process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
