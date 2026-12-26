@@ -12,7 +12,7 @@ was fetched once on 21 December 2026.
 
 ## Sources
 
-- 19 November 2026: <https://www.cyharyanto.com> - Christoforus Yoga Haryanto | AI Systems & Security Engineering. Used in `README.md`, `index.html`, `old-details.md`.
+- 19 November 2026: <https://www.cyharyanto.com> - Christoforus Yoga Haryanto | AI Systems & Security Engineering. Used in `README.md`, `index.html`.
 - 19 November 2026: <https://github.com/multimodal-art-projection/YuE> - Multimodal-art-projection/YuE on GitHub. Used in `docs/decisions.md`.
 
 ## Own pages and artifacts
