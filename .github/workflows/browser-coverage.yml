@@ -1,0 +1,59 @@
+name: browser coverage
+
+# The playwright flows, run in CI and measured. tests/browser/coverage.cjs switches V8 coverage on
+# inside each flow that already drives the page, so these are the same six flows a person runs by
+# hand; until now no job ran any of them, and every figure they report was a number from a
+# terminal.
+#
+# The flows serve ~/denting, which is where their own python3 http.server points, so the checkout
+# is linked to that path. They also launch /usr/bin/google-chrome directly, which the runner image
+# provides.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # The same install the ci job does, from the same lockfile: playwright-core and the MIDI
+      # libraries the flows import.
+      - run: npm ci
+      - name: Point the flows at the checkout
+        run: ln -s "$GITHUB_WORKSPACE" "$HOME/denting"
+      - name: guide flow
+        if: always()
+        run: node tests/browser/guide-flow.cjs http://127.0.0.1:8127 /tmp/guide
+      - name: guide viewport
+        if: always()
+        run: node tests/browser/guide-viewport.cjs http://127.0.0.1:8128
+      - name: player timeline
+        if: always()
+        run: node tests/browser/player-timeline.cjs http://127.0.0.1:8129
+      - name: assistant bridge
+        if: always()
+        run: node tests/browser/assistant-bridge.cjs http://127.0.0.1:8130
+      - name: fresh aim
+        if: always()
+        run: node tests/browser/fresh-aim.cjs http://127.0.0.1:8131
+      - name: score chords
+        if: always()
+        run: node tests/browser/score-chords.cjs http://127.0.0.1:8140
+      - name: Keep the figures these runs measured
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: denting-browser-coverage
+          path: coverage-browser-*.json
+          if-no-files-found: warn
+          retention-days: 14
