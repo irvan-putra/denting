@@ -1,10 +1,10 @@
 // Minimal test runner: node tests/run.js
 import { writeSmf, readSmf } from '../core/smf.js';
-import { newSong, addTrack, tickToSeconds, GM_PROGRAMS } from '../core/model.js';
+import { newSong, addTrack, tickToSeconds, secondsToTick, GM_PROGRAMS } from '../core/model.js';
 import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot } from '../core/engine.js';
 import { describeRoles, handoffDocument } from '../core/handoff.js';
 import { interpret, applyPlan, planBrief } from '../core/director.js';
-import { listLibrary } from '../core/library.js';
+import { listLibrary, saveFragment, insertFragment, savePrompt } from '../core/library.js';
 import { SEEDS, seedLibrary } from '../core/seeds.js';
 import { songToAbc, pitchToAbc, partToAbc, partToAbcBars, songToAbcTunes, drumToAbc } from '../core/abc.js';
 import { abcToSong } from '../core/abc-import.js';
@@ -596,6 +596,90 @@ function fixture() {
   const bars = partToAbcBars(cross, ct);
   eq(bars.length, 2, 'chords: crossing chord spans two bars');
   eq(songToAbcTunes(cross).length >= 1, true, 'chords: tunes render');
+}
+
+// library, seeds, secondsToTick and handoff: the paths a player reaches only
+// when the library is empty, a fragment is saved twice, or a song has no
+// markers yet.
+{
+  const song = fixture();
+  const mel = song.tracks[0];
+
+  // saveFragment: no name, nothing in range, and the same name twice
+  let threw = '';
+  try { saveFragment(song, { tracks: [0] }, '', { fromTick: 0, toTick: 960, tracks: [0] }); }
+  catch (e) { threw = e.message; }
+  eq(threw, 'save: a fragment needs a name', 'library: saving without a name says so');
+
+  threw = '';
+  try { saveFragment(song, { tracks: [0] }, 'far', { fromTick: 100000, toTick: 100500, tracks: [0] }); }
+  catch (e) { threw = e.message; }
+  eq(threw, 'save: nothing inside the aim to save', 'library: an empty aim says so');
+
+  const frag = saveFragment(song, { tracks: [0] }, 'head', { fromTick: 0, toTick: Infinity, tracks: [0] });
+  eq(frag.notes.length, mel.notes.length, 'library: an open aim takes every note');
+  eq(frag.notes[0].tick, 0, 'library: saved notes are relative to the aim');
+  const again = saveFragment(song, { tracks: [0] }, 'head', { fromTick: 480, toTick: 1440, tracks: [0] });
+  eq(song.libraryRefs.filter(f => f.name === 'head').length, 1, 'library: saving the same name replaces it');
+  eq(again.notes.length, 2, 'library: the replacement keeps only what was aimed at');
+
+  // insertFragment: unknown name, a matching track, a new track, and a named one
+  threw = '';
+  try { insertFragment(song, 'nope', 1); } catch (e) { threw = e.message; }
+  eq(threw, 'no fragment named "nope"', 'library: inserting an unknown fragment says so');
+  const before = song.tracks[0].notes.length;
+  const added = insertFragment(song, 'head', 4);
+  eq(added, 2, 'library: insert reports how many notes it added');
+  eq(song.tracks[0].notes.length, before + added, 'library: insert reuses the matching track');
+  const named = insertFragment(song, 'head', 8, 'lead');
+  ok(named > 0 && song.tracks.some(t => t.name === 'lead'), 'library: a named insert creates its track');
+
+  // a fragment whose part has no track yet, on a full channel map
+  const full = newSong({});
+  for (let ch = 0; ch < 16; ch++) {
+    if (ch === 9) continue; // the drum channel is taken by the drum track below
+    full.tracks.push({ name: 'x' + ch, program: 1, channel: ch, isDrums: false, notes: [], otherEvents: [] });
+  }
+  full.tracks.push({ name: 'drums', program: null, channel: 9, isDrums: true, notes: [], otherEvents: [] });
+  full.libraryRefs = [{ kind: 'fragment', name: 'brass', notes: [{ tick: 0, duration: 480, pitch: 60, velocity: 90, isDrums: false, program: 61, part: 'brass' }] }];
+  threw = '';
+  try { insertFragment(full, 'brass', 0); } catch (e) { threw = e.message; }
+  eq(threw, 'no free MIDI channel', 'library: a full channel map says so');
+
+  // savePrompt and listLibrary, on a song with no library yet
+  const bare = newSong({});
+  threw = '';
+  try { savePrompt(bare, '', 'text'); } catch (e) { threw = e.message; }
+  eq(threw, 'a saved prompt needs a name and text', 'library: a prompt without a name says so');
+  savePrompt(bare, 'warm', 'start warm and slow');
+  savePrompt(bare, 'warm', 'start warm, slower');
+  eq(bare.libraryRefs.length, 1, 'library: saving the same prompt replaces it');
+  const listed = listLibrary(bare);
+  eq(listed, ['prompt "warm": start warm, slower'], 'library: prompts are listed with their text');
+  eq(listLibrary(fixture()), [], 'library: a song with no library lists nothing');
+  ok(listLibrary(song).some(l => l.startsWith('fragment "head"')), 'library: fragments are listed with their note count');
+
+  // seedLibrary: a song with no library, and one that already carries seeds
+  const seeded = seedLibrary(newSong({}));
+  eq(seeded.libraryRefs.length, SEEDS.length, 'seeds: a fresh song gets the whole library');
+  seedLibrary(seeded);
+  eq(seeded.libraryRefs.length, SEEDS.length, 'seeds: seeding twice does not duplicate');
+  const mixed = newSong({});
+  mixed.libraryRefs = [{ kind: 'fragment', name: 'mine', notes: [], savedAt: null, origin: 'denting' }];
+  eq(seedLibrary(mixed).libraryRefs.filter(f => f.name === 'mine').length, 0, 'seeds: the old seeds are replaced, not kept');
+
+  // secondsToTick: inside the first segment, and past the end of the tempo map
+  const timed = newSong({ bpm: 120 });
+  eq(secondsToTick(timed, 0.5), 480, 'secondsToTick: half a second at 120bpm is one beat');
+  setTempo(timed, 240, 1920);
+  ok(secondsToTick(timed, 100) > 1920, 'secondsToTick: past the last tempo change it keeps the last bpm');
+
+  // handoff: a song with no markers and no recorded requests yet
+  const plain = newSong({ bpm: 100, purpose: 'nothing marked' });
+  addTrack(plain, { name: 'melody', program: 10 });
+  const doc = handoffDocument(plain);
+  ok(doc.includes('(no moments marked)'), 'handoff: says when nothing is marked');
+  ok(doc.includes('(no recorded requests)'), 'handoff: says when nothing was asked for');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
