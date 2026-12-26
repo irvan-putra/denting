@@ -3,6 +3,7 @@
 const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
 const cov=require('./coverage.cjs');
 const {spawn}=require('child_process');
+const fs=require('fs');
 const BASE=process.argv[2];const SHOT=process.argv[3];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let server=null;
@@ -55,6 +56,16 @@ await p.locator('#export').click();
 await p.waitForTimeout(400);
 ok('export advances to final',(await stepTitle())==='that is the whole loop',await stepTitle());
 ok('mid downloaded',(await dl)!==null);
+// The handover notes leave with the .mid: the file carries the notes, the document carries the
+// intent. Nothing drove that export before, so core/handoff.js sat at one range of four.
+const hd=p.waitForEvent('download',{timeout:5000}).catch(()=>null);
+await p.locator('#exportHandoff').click();
+const hdFile=await hd;
+const hdText=hdFile?fs.readFileSync(await hdFile.path(),'utf8'):'';
+ok('handover notes downloaded',hdFile!==null);
+ok('handover notes carry the purpose, the parts and the checks',
+  hdText.includes('## Purpose')&&hdText.includes('## Parts')&&hdText.includes('## Checks of the written notes'),
+  hdText.slice(0,120));
 await p.screenshot({path:SHOT+'-guided-final.png',fullPage:false});
 await p.locator('#guidePanel .guide-next').click();
 await p.waitForTimeout(200);
