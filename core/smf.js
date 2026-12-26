@@ -222,8 +222,9 @@ export function readSmf(bytes) {
     }
     song.tracks.push(track);
   }
-  if (!song.tempoMap.length) song.tempoMap = conductor.tempoMap;
-  else song.tempoMap.push(...conductor.tempoMap);
+  // Every tempo event lands on the conductor, and the song's map starts
+  // empty, so this is always the whole map.
+  song.tempoMap = conductor.tempoMap;
   song.timeSignatures = conductor.timeSignatures;
   song.markers = conductor.markers;
   for (const t of conductor.texts) {

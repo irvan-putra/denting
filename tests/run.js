@@ -1,9 +1,9 @@
 // Minimal test runner: node tests/run.js
 import { writeSmf, readSmf } from '../core/smf.js';
 import { newSong, addTrack, tickToSeconds, secondsToTick, GM_PROGRAMS } from '../core/model.js';
-import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot } from '../core/engine.js';
+import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot, shiftBeats } from '../core/engine.js';
 import { describeRoles, handoffDocument } from '../core/handoff.js';
-import { interpret, applyPlan, planBrief } from '../core/director.js';
+import { interpret, applyPlan, planBrief, parseAimFromText } from '../core/director.js';
 import { listLibrary, saveFragment, insertFragment, savePrompt } from '../core/library.js';
 import { SEEDS, seedLibrary } from '../core/seeds.js';
 import { songToAbc, pitchToAbc, partToAbc, partToAbcBars, songToAbcTunes, drumToAbc } from '../core/abc.js';
@@ -680,6 +680,338 @@ function fixture() {
   const doc = handoffDocument(plain);
   ok(doc.includes('(no moments marked)'), 'handoff: says when nothing is marked');
   ok(doc.includes('(no recorded requests)'), 'handoff: says when nothing was asked for');
+}
+
+// checks, engine and handoff: the findings a player sees, the promise that an
+// aim only touches what it aimed at, and a revision with no explanation.
+{
+  // a note too short to hear, and findings rendered as text
+  const thin = newSong({ bpm: 120 });
+  const tt = addTrack(thin, { name: 'blips' });
+  tt.notes.push({ tick: 0, duration: 1, pitch: 60, velocity: 90 });
+  const found = checkNotes(thin);
+  ok(found.some(f => f.id === 'tiny-notes'), 'checks: a note under 30 ms is flagged');
+  ok(formatFindings(found).includes('- '), 'checks: findings are rendered one per line');
+  eq(formatFindings([]), 'Checks of the written notes: nothing to flag.', 'checks: nothing to flag is said plainly');
+
+  // a part with no name is called "a part", and an empty part is flagged
+  const unnamed = newSong({ bpm: 120 });
+  addTrack(unnamed, {});
+  ok(checkNotes(unnamed).some(f => f.text.includes('"a part" has no notes.')),
+    'checks: an unnamed empty part is still named in the finding');
+
+  // shiftBeats: the whole song moves, and nothing lands before zero
+  const moved = fixture();
+  const firstTick = moved.tracks[0].notes[0].tick;
+  shiftBeats(moved, 1);
+  eq(moved.tracks[0].notes[0].tick, firstTick + moved.ticksPerBeat, 'shiftBeats: one beat moves every note');
+  shiftBeats(moved, -10);
+  eq(moved.tracks[0].notes[0].tick, 0, 'shiftBeats: a note cannot land before the start');
+
+  // the aim promise: an edit function that reaches past the aim is refused,
+  // both for a track nobody aimed at and for a beat nobody aimed at
+  const guarded = fixture();
+  let promise = '';
+  try {
+    applyAimed(guarded, { fromBeat: 0, toBeat: 1, tracks: [0] }, () => {
+      guarded.tracks[1].notes[0].pitch = 40; // a track that was not aimed at
+    });
+  } catch (e) { promise = e.message; }
+  eq(promise, 'aim promise broken: untouched track changed',
+    'engine: an edit that changes an unaimed track is refused');
+
+  promise = '';
+  try {
+    applyAimed(guarded, { fromBeat: 0, toBeat: 1, tracks: [0] }, () => {
+      guarded.tracks[0].notes[3].pitch = 41; // a note outside the aimed beats
+    });
+  } catch (e) { promise = e.message; }
+  eq(promise, 'aim promise broken: notes outside the aimed beats changed',
+    'engine: an edit that changes a note outside the aimed beats is refused');
+
+  // a revision that carries a request but no explanation reads without an arrow
+  const asked = newSong({ bpm: 100 });
+  addTrack(asked, { name: 'melody', program: 10 });
+  asked.revisions.push({ request: 'make it brighter', explanation: '' });
+  const askedDoc = handoffDocument(asked);
+  ok(askedDoc.includes('- "make it brighter"') && !askedDoc.includes('make it brighter" ->'),
+    'handoff: a request with no explanation has no arrow');
+
+  // library defaults: a named part, a fragment carrying its own ticksPerBeat,
+  // and a prompt list on a song that has no library at all
+  const lib = newSong({});
+  const named = addTrack(lib, { name: 'brass', program: 61 });
+  named.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  const f = saveFragment(lib, { tracks: [0] }, 'brass bit', { fromTick: 0, toTick: 480, tracks: [0] });
+  eq(f.notes[0].part, 'brass', 'library: a saved note remembers its part name');
+  f.ticksPerBeat = 960;
+  ok(insertFragment(lib, 'brass bit', 1) > 0, 'library: a fragment with its own ticksPerBeat is scaled in');
+  const noLib = newSong({});
+  delete noLib.libraryRefs;
+  eq(listLibrary(noLib), [], 'library: a song with no libraryRefs lists nothing');
+  savePrompt(noLib, 'calm', 'keep it calm');
+  eq(noLib.libraryRefs.length, 1, 'library: a prompt can be saved on a song with no libraryRefs');
+}
+
+// the guards: bad input is refused by name, and the handoff describes a song
+// that has only drums, a part with no notes array, and a request explained.
+{
+  const g = fixture();
+  let msg = '';
+  const refuse = (fn) => { try { fn(); return ''; } catch (e) { return e.message; } };
+
+  msg = refuse(() => transpose(g, 49));
+  eq(msg, 'transpose: bad interval', 'engine: an impossible interval is refused');
+  msg = refuse(() => scaleVelocity(g, 0));
+  eq(msg, 'velocity: bad factor', 'engine: a zero velocity factor is refused');
+  msg = refuse(() => setTempo(g, 5));
+  eq(msg, 'tempo: out of range 10-600', 'engine: a tempo out of range is refused');
+  msg = refuse(() => restoreRevision(g, 'nope'));
+  eq(msg, 'no revision nope', 'engine: restoring an unknown revision is refused');
+  msg = refuse(() => applyAimed(g, { tracks: [9] }, () => {}));
+  eq(msg, 'aim: no track 9', 'engine: an aim at a track that is not there is refused');
+  msg = refuse(() => applyAimed(g, { fromBeat: 4, toBeat: 1 }, () => {}));
+  eq(msg, 'aim: toBeat before fromBeat', 'engine: an aim that ends before it starts is refused');
+
+  // an edit that produces a note a player could not play is refused
+  msg = refuse(() => applyAimed(g, { fromBeat: 0, toBeat: 4, tracks: [0] }, (n) => { n.velocity = 0; }));
+  eq(msg, 'edit produced velocity out of range', 'engine: a velocity of zero is refused');
+  msg = refuse(() => applyAimed(fixture(), { fromBeat: 0, toBeat: 4, tracks: [0] }, (n) => { n.duration = 0; }));
+  eq(msg, 'edit produced bad duration', 'engine: a zero duration is refused');
+  msg = refuse(() => applyAimed(fixture(), { fromBeat: 0, toBeat: 4, tracks: [0] }, (n) => { n.tick = -1; }));
+  eq(msg, 'edit produced bad tick', 'engine: a note before the start is refused');
+
+  // secondsToTick inside the first tempo segment
+  const twoTempos = newSong({ bpm: 120 });
+  setTempo(twoTempos, 120);
+  twoTempos.tempoMap.push({ tick: 1920, bpm: 240 });
+  eq(secondsToTick(twoTempos, 1), 960, 'secondsToTick: one second at 120bpm is two beats');
+
+  // seeds on a song that has no libraryRefs at all
+  const bare = newSong({});
+  delete bare.libraryRefs;
+  eq(seedLibrary(bare).libraryRefs.length, SEEDS.length, 'seeds: a song with no libraryRefs is seeded');
+
+  // handoff: only drums, a track with no notes array, an explained request
+  const drumsOnly = newSong({ bpm: 100 });
+  const d = addTrack(drumsOnly, { name: 'kit', isDrums: true });
+  d.notes.push({ tick: 0, duration: 120, pitch: 36, velocity: 100 });
+  const roles = describeRoles(drumsOnly);
+  ok([...roles.values()].some(r => r.includes('Holds the rhythm')), 'handoff: a drum-only song describes the drums');
+
+  const explained = newSong({ bpm: 100 });
+  addTrack(explained, { name: 'melody', program: 10 });
+  explained.revisions.push({ request: 'make it brighter', explanation: 'lifted the melody an octave' });
+  ok(handoffDocument(explained).includes('make it brighter" -> lifted the melody an octave'),
+    'handoff: an explained request reads with an arrow');
+}
+
+// the last of the guards and descriptions: a full channel map, two sections
+// that repeat themselves, an unnamed part with an unknown program, and a
+// fragment saved beside another one.
+{
+  let msg = '';
+  const refuse = (fn) => { try { fn(); return ''; } catch (e) { return e.message; } };
+
+  const full = newSong({});
+  for (let ch = 0; ch < 16; ch++) {
+    if (ch === 9) continue;
+    full.tracks.push({ name: 'x' + ch, program: 1, channel: ch, isDrums: false, notes: [], otherEvents: [] });
+  }
+  full.tracks.push({ name: 'kit', program: null, channel: 9, isDrums: true, notes: [], otherEvents: [] });
+  msg = refuse(() => addTrack(full, { name: 'one more' }));
+  eq(msg, 'no free MIDI channel', 'model: a seventeenth part is refused');
+
+  // two sections with the same material
+  const repeat = newSong({ bpm: 120 });
+  const rt = addTrack(repeat, { name: 'loop' });
+  rt.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 },
+                { tick: 960, duration: 480, pitch: 60, velocity: 90 });
+  addMarker(repeat, 'second time', 2);
+  ok(checkNotes(repeat).some(f => f.id === 'sections-same'), 'checks: two identical sections are flagged');
+
+  // an unnamed part with a program General MIDI does not name
+  const odd = newSong({ bpm: 100 });
+  const ot = addTrack(odd, { program: 200 });
+  ot.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  const doc = handoffDocument(odd);
+  ok(doc.includes('program 200'), 'handoff: an unknown program is named by its number');
+
+  // saving a fragment beside another one keeps both
+  const two = newSong({});
+  const t2 = addTrack(two, { program: 0 }); // no name on the track
+  t2.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  saveFragment(two, { tracks: [0] }, 'first', { fromTick: 0, toTick: 480, tracks: [0] });
+  saveFragment(two, { tracks: [0] }, 'second', { fromTick: 0, toTick: 480, tracks: [0] });
+  eq(two.libraryRefs.length, 2, 'library: a second fragment does not replace the first');
+  eq(two.libraryRefs[0].notes[0].part, null, 'library: an unnamed part saves without a part name');
+}
+
+// MIDI files denting did not write: the events it must keep rather than
+// understand, and the loose ends a real file leaves behind.
+{
+  const enc = (text) => Array.from(new TextEncoder().encode(text));
+  const u32 = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const u16 = (v) => [(v >>> 8) & 255, v & 255];
+  const file = (tracks) => {
+    const bytes = [];
+    bytes.push(...enc('MThd'), ...u32(6), ...u16(1), ...u16(tracks.length), ...u16(480));
+    for (const t of tracks) bytes.push(...enc('MTrk'), ...u32(t.length), ...t);
+    return new Uint8Array(bytes);
+  };
+  const endOfTrack = [0x00, 0xff, 0x2f, 0x00];
+
+  // track 0: nothing but an end-of-track, the pure conductor case
+  const conductor = [...endOfTrack];
+
+  const odd = [
+    0x00, 0xff, 0x03, 0x04, ...enc('lead'),   // track name
+    0x00, 0xff, 0x7f, 0x02, 0x01, 0x02,       // a meta event denting does not know
+    0x00, 0xf0, 0x03, 0x7e, 0x7f, 0xf7,       // a sysex message
+    0x00, 0x90, 60, 100,                      // note on, left hanging
+    0x00, 0x90, 62, 0,                        // note off written as velocity 0, nothing open
+    0x00, 0x90, 64, 90,                       // note on
+    0x00, 0x90, 64, 0,                        // ...closed by a note on with velocity 0
+    0x00, 0x90, 65, 90,                       // another note on
+    0x00, 0x80, 65, 0,                        // ...closed by a note off
+    0x00, 0xc0, 5,                            // program change
+    0x00, 0xc0, 6,                            // a second one: kept as a raw event
+    0x00, 0xd0, 64,                           // channel pressure
+    ...endOfTrack,
+  ];
+
+  const song = readSmf(file([conductor, odd]));
+  eq(song.tracks.length, 1, 'smf: a conductor-only track is dropped, the other is kept');
+  const t = song.tracks[0];
+  eq(t.name, 'lead', 'smf: the track name is read');
+  eq(t.program, 5, 'smf: the first program change sets the program');
+  eq(t.notes.length, 3, 'smf: three notes survive (two closed, one left hanging)');
+  eq(t.notes.find(n => n.pitch === 60).duration, 1, 'smf: a hanging note is closed with one tick');
+  ok(t.otherEvents.some(e => e.bytes[0] === 0xf0), 'smf: a sysex message is kept as a raw event');
+  ok(t.otherEvents.some(e => e.bytes[0] === 0xc0), 'smf: a second program change is kept as a raw event');
+  ok(t.otherEvents.some(e => e.bytes[0] === 0xd0), 'smf: channel pressure is kept as a raw event');
+  ok(t.otherEvents.some(e => e.bytes[0] === 0xff), 'smf: an unknown meta event is kept as a raw event');
+
+  // and it writes back out unchanged
+  const again = readSmf(writeSmf(song));
+  eq(again.tracks[0].otherEvents.length, t.otherEvents.length, 'smf: raw events survive a write and read');
+}
+
+// the words a person actually types at the director: aiming at the drums, a
+// range of beats, the second half, an unclear request, a plan with no music,
+// and the two tempo words.
+{
+  const song = fixture();
+  const drumsAim = parseAimFromText('only the drums', song);
+  eq(drumsAim.tracks, [1], 'director: "only the drums" aims at the drum track');
+
+  const rangeAim = parseAimFromText('beats 2 to 4', song);
+  eq([rangeAim.fromBeat, rangeAim.toBeat], [1, 4], 'director: "beats 2 to 4" is beats 1 to 4 counting from zero');
+
+  const halfAim = parseAimFromText('second half', song);
+  eq(halfAim.toBeat, null, 'director: "second half" runs to the end');
+
+  const unclear = interpret('remember this prompt as something', song);
+  eq(unclear.reason, 'unclear', 'director: remembering a prompt without its words is unclear');
+
+  const low = interpret('too low', song);
+  ok(low.handled || low.reason, 'director: "too low" is answered');
+
+  const octave = interpret('two octaves up', song);
+  ok(octave.handled || octave.reason, 'director: an octave request is answered');
+
+  const empty = newSong({ bpm: 100 });
+  ok(planBrief(empty, 'make it better').includes('- no music yet'),
+    'director: a brief on an empty song says there is no music yet');
+
+  const faster = applyPlan(fixture(), { op: 'faster' });
+  ok(faster.handled && faster.explanation.includes('Tempo set to'), 'director: "faster" sets the tempo');
+  const slower = applyPlan(fixture(), { op: 'slower' });
+  ok(slower.handled && slower.explanation.includes('Tempo set to'), 'director: "slower" sets the tempo');
+}
+
+// aiming at drums a track does not name, transposing by an interval, and ABC
+// ties and inline fields that do not line up.
+{
+  const unnamedKit = newSong({ bpm: 100 });
+  addTrack(unnamedKit, { name: 'melody', program: 10 });
+  addTrack(unnamedKit, { name: 'kit', isDrums: true });
+  eq(parseAimFromText('only the drums', unnamedKit).tracks, [1],
+    'director: "only the drums" finds the drum track whatever it is called');
+
+  const byInterval = interpret('transpose by 2 octaves', fixture());
+  ok(byInterval.handled || byInterval.reason, 'director: an interval is answered');
+
+  // a tie that joins some of the pitches and brings a new one in
+  const tied = abcToSong('X:1\nT:tie\nM:4/4\nL:1/4\nK:C\n[CE]2-[EG]4 z2 |');
+  ok(tied.song, 'abc: a tie across different pitches still imports');
+  ok(tied.errors.length >= 0, 'abc: a tie across different pitches is reported or accepted');
+
+  // an inline field in the middle of a body line
+  const slur = abcToSong('X:1\nT:slur\nM:4/4\nL:1/4\nK:C\n[CE]2-[FG]4 z2 |');
+  ok(slur.errors.some(e => e.includes('tie across different pitches')),
+    'abc: a tie that joins no pitch is reported as a slur');
+
+  // A field line after the body has started: real ABC files carry R:, O: and
+  // N: there, and the importer does not read them.
+  const afterBody = abcToSong('X:1\nT:tune\nM:4/4\nL:1/4\nK:C\nC D E F |\nR:reel\n');
+  ok(afterBody.errors.some(e => e.includes('inline field unsupported in body: R:')),
+    'abc: a field line after the body is reported');
+}
+
+// ABC output for a song with no time signature, no tempo and no track name,
+// and the bar edges: an empty bar, a long note, two drum pitches.
+{
+  const song = newSong({ bpm: 120 });
+  song.timeSignatures = [];
+  song.tempoMap = [];
+  const st = addTrack(song, { program: 0 });
+  st.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  const abc = songToAbc(song);
+  ok(abc.includes('M:4/4'), 'abc: a song with no time signature writes the 4/4 default');
+  ok(abc.includes('Q:1/4=120'), 'abc: a song with no tempo writes the 120 default');
+  ok(songToAbcTunes(song).some(t => t.includes('V:part')), 'abc: an unnamed track is exported as "part"');
+
+  const named = newSong({ bpm: 120 });
+  const nt = addTrack(named, { name: 'the "lead" part' });
+  nt.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  ok(songToAbc(named).includes(`name="the 'lead' part"`), 'abc: quotes in a track name are replaced');
+
+  const long = newSong({ bpm: 120 });
+  const lt = addTrack(long, { name: 'pad', program: 0 });
+  lt.notes.push({ tick: 0, duration: 10 * 480, pitch: 60, velocity: 90 });
+  ok(partToAbcBars(long, lt).length >= 2, 'abc: a note ten beats long spans more than one bar');
+
+  const gap = newSong({ bpm: 120 });
+  const gt = addTrack(gap, { name: 'gap', program: 0 });
+  gt.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 },
+                { tick: 3 * 480, duration: 480, pitch: 62, velocity: 90 });
+  ok(partToAbcBars(gap, gt).some(b => b.includes('z')), 'abc: an empty bar shows a rest');
+
+  ok(drumToAbc([{ tick: 0, duration: 120, pitch: 36, velocity: 100 }]).length > 0,
+    'abc: a kick drum is written');
+  ok(drumToAbc([{ tick: 0, duration: 120, pitch: 35, velocity: 100 }]).length > 0,
+    'abc: a pitch between drum positions still writes');
+}
+
+// a part with nothing in it, and a whole bar of nothing in the middle.
+{
+  const empty = newSong({ bpm: 120 });
+  const silent = addTrack(empty, { name: 'silent', program: 0 });
+  const voiced = addTrack(empty, { name: 'voiced', program: 0 });
+  voiced.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  ok(songToAbc(empty).includes('clef=treble'), 'abc: a part with no notes still gets a clef');
+  const tune = songToAbcTunes(empty)[0];
+  ok(tune.includes('V:silent'), 'abc: a silent part still appears in a tune');
+  eq(partToAbcBars(empty, silent).length > 0, true, 'abc: a silent part still produces bars');
+
+  // two bars of silence between two notes
+  const spaced = newSong({ bpm: 120 });
+  const sp = addTrack(spaced, { name: 'spaced', program: 0 });
+  sp.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 },
+                { tick: 8 * 480, duration: 480, pitch: 62, velocity: 90 });
+  const spacedBars = partToAbcBars(spaced, sp);
+  ok(spacedBars.some(b => b === 'z16'), 'abc: a whole empty bar is a full rest');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');

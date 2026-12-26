@@ -179,7 +179,8 @@ export function songToAbcTunes(song, barCount = 2) {
       lines.push('V:' + id + ' name="' + (t.name || 'part').replace(/"/g, "'") + '" clef=' + clefFor(t));
       const slice = perPart[i].slice(from, from + barCount);
       if (slice.length) slice[slice.length - 1] = slice[slice.length - 1].replace(/-$/, '');
-      lines.push(slice.join(' | ') + (slice.length ? ' |' : ''));
+      // Every part is padded to the longest one above, so a chunk is never empty.
+      lines.push(slice.join(' | ') + ' |');
     });
     tunes.push(lines.join('\n') + '\n');
   }

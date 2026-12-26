@@ -77,11 +77,6 @@ export function interpret(request, song, aim) {
   const effectiveAim = wordAim || aim;
   const aimNote = describeAim(song, wordAim);
 
-  const num = (re, dflt) => {
-    const m = text.match(re);
-    return m ? parseInt(m[1], 10) : dflt;
-  };
-
   // A moment that matters: "at 0:42 everyone looks at the stage",
   // "mark beat 8: the big reveal". Sudden means an instant: a marker
   // lands on exactly that tick.

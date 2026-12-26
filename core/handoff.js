@@ -20,7 +20,7 @@ export function describeRoles(song) {
   const end = songEndTick(song);
   const beats = Math.max(1, tickToBeat(song, end));
   const stats = song.tracks.map(t => {
-    const notes = t.notes || [];
+    const notes = t.notes;
     const sorted = notes.slice().sort((a, b) => a.tick - b.tick);
     let oneAtATime = true;
     for (let i = 1; i < sorted.length; i++) {
