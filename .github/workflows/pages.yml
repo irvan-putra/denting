@@ -29,6 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: The site's pages run without throwing
+        # This project's site is the repository root, so the working tree is what deploys. Driving
+        # it in a real browser for a minute catches a page whose own script throws, which passes
+        # every other check and shows a reader a blank block. The binary is pinned in
+        # tools/bombadil_check.mjs. Added 2026-12-26.
+        run: node tools/bombadil_check.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
