@@ -1014,5 +1014,78 @@ function fixture() {
   ok(spacedBars.some(b => b === 'z16'), 'abc: a whole empty bar is a full rest');
 }
 
+// singular findings, a song with no tempo, two melodic parts, an unnamed part.
+{
+  const noTempo = newSong({ bpm: 120 });
+  noTempo.tempoMap = [];
+  const ntt = addTrack(noTempo, { name: 'x' });
+  ntt.notes.push({ tick: 0, duration: 1, pitch: 60, velocity: 90 });
+  ok(checkNotes(noTempo).length >= 0, 'checks: a song with no tempo map is still checked');
+
+  const one = newSong({ bpm: 120 });
+  const ot = addTrack(one, { name: 'solo' });
+  ot.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 },
+                { tick: 240, duration: 480, pitch: 60, velocity: 90 }); // one overlap
+  ok(checkNotes(one).some(f => f.text.includes('1 note overlap')),
+    'checks: one overlap reads in the singular');
+
+  const tiny = newSong({ bpm: 120 });
+  const tt = addTrack(tiny, { name: 'blip' });
+  tt.notes.push({ tick: 0, duration: 1, pitch: 60, velocity: 90 });
+  ok(checkNotes(tiny).some(f => f.text.includes('1 note last under 30 ms')),
+    'checks: one tiny note reads in the singular');
+
+  const two = newSong({ bpm: 100 });
+  const high = addTrack(two, { name: 'high', program: 10 });
+  const low = addTrack(two, { name: 'low', program: 0 });
+  for (let i = 0; i < 4; i++) {
+    high.notes.push({ tick: i * 480, duration: 240, pitch: 84, velocity: 90 });
+    low.notes.push({ tick: i * 480, duration: 240, pitch: 40, velocity: 90 });
+  }
+  const roles = describeRoles(two);
+  ok([...roles.values()].some(r => r.includes('highest line')), 'handoff: the highest part is named');
+  ok([...roles.values()].some(r => r.includes('foundation')), 'handoff: the low steady part is named');
+
+  const unnamed = newSong({ bpm: 100 });
+  const ut = addTrack(unnamed, { program: 0 });
+  ut.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  ok(handoffDocument(unnamed).includes('- **Acoustic Grand Piano**'),
+    'handoff: an unnamed part is described by its instrument');
+}
+
+// ABC files that are wrong in the ways people's files are wrong: each of these
+// is a file someone could paste, and each one is refused by name.
+{
+  const head = 'X:1\nT:bad\nM:4/4\nL:1/4\nK:C\n';
+  const errs = (body) => abcToSong(head + body).errors;
+  const has = (body, what) => ok(errs(body).some(e => e.includes(what)), 'abc: ' + what);
+
+  ok(errs('C D H |').some(e => e.includes('unsupported')), 'abc: a letter that is not a note is refused');
+  eq(errs('=C D E F |'), [], 'abc: a natural sign is understood');
+  eq(errs('C, D E F |'), [], 'abc: an octave down is understood');
+  has("C''''''''' D E F |", 'pitch out of MIDI range');
+  has('C0 D E F |', 'zero length in token');
+  has('[CE D E F |', 'unclosed chord');
+  ok(errs('[C/E] D E F |').length > 0, 'abc: a slash inside a chord is refused');
+  has('[] D E F |', 'empty chord');
+  has('z- D E F |', 'tied rest unsupported');
+  has('C D E F |\nX:2\n', 'multiple tunes per text unsupported');
+  has('C D E F |\nL:1/8\n', 'L: change inside body unsupported');
+  eq(errs('C D | E F |'), [], 'abc: several bars on one line is fine');
+
+  const badFields = 'X:1\nT:bad\nM:C\nL:2/4\nQ:120\nK:C\nC D E F |\n';
+  const fieldErrors = abcToSong(badFields).errors;
+  ok(fieldErrors.some(e => e.includes('unsupported meter')), 'abc: a meter that is not a fraction is refused');
+  ok(fieldErrors.some(e => e.includes('unsupported unit length')), 'abc: a unit length that is not 1/n is refused');
+  ok(fieldErrors.some(e => e.includes('unsupported tempo')), 'abc: a tempo that is not 1/4=n is refused');
+
+  const bodyFirst = abcToSong('X:1\nT:early\nC D E F |\n');
+  ok(bodyFirst.song.tracks.length >= 1, 'abc: a body before any K: still imports');
+
+  const twoVoices = abcToSong('X:1\nT:two\nM:4/4\nL:1/4\nK:C\nV:one name="one"\nC D E F |\nV:two clef=perc\nC D E F |\n');
+  eq(twoVoices.song.tracks.length, 2, 'abc: two voices become two parts');
+  eq(twoVoices.song.tracks[0].name, 'one', 'abc: a named voice keeps its name');
+}
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -7,8 +7,6 @@
 // to their pre-edit state. A failed verification throws and leaves the
 // song unchanged: a change applies completely or not at all.
 
-export function aimAll() { return { tracks: 'all', fromBeat: null, toBeat: null }; }
-
 export function normalizeAim(song, aim = {}) {
   const tracks = aim.tracks === 'all' || aim.tracks == null
     ? song.tracks.map((_, i) => i)

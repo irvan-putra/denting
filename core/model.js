@@ -26,7 +26,6 @@ export function addTrack(song, { name = '', program = 0, isDrums = false } = {})
   return track;
 }
 
-export function beatToTick(song, beat) { return Math.round(beat * song.ticksPerBeat); }
 export function tickToBeat(song, tick) { return tick / song.ticksPerBeat; }
 
 /** Seconds at a tick, walking the tempo map. */
