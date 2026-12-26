@@ -113,4 +113,6 @@ One line per open item, and the line points at the issue that carries it.
 - [#2 Composing from scratch and beat-fine aiming](https://github.com/irvan-putra/denting/issues/2)
 - [#3 Aim on the drawing: the range you hear is the range you see](https://github.com/irvan-putra/denting/issues/3)
 
+- [#4 Unit tests for the logic the browser tests reach through the page](https://github.com/irvan-putra/denting/issues/4)
+
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
