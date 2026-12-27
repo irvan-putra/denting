@@ -79,6 +79,11 @@ jobs:
       - name: refusals flow
         if: always()
         run: node tests/browser/refusals-flow.cjs http://127.0.0.1:8145
+      # Going back over the work: the revision list before and after a change,
+      # returning to an earlier state, print, play and stop, and the guide.
+      - name: revisions flow
+        if: always()
+        run: node tests/browser/revisions-flow.cjs http://127.0.0.1:8146
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -101,7 +106,8 @@ jobs:
             coverage-browser-saved-state.json \
             coverage-browser-plan-flow.json \
             coverage-browser-handover-flow.json \
-            coverage-browser-refusals-flow.json
+            coverage-browser-refusals-flow.json \
+            coverage-browser-revisions-flow.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
