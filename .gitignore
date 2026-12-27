@@ -3,3 +3,7 @@ node_modules/
 
 # The pinned bombadil binary and the trace a run keeps (tools/bombadil_check.mjs)
 .tools/
+
+# A local flow run writes its report beside the checkout; CI generates it in the run and
+# uploads it as an artifact, so a copy in the tree is only ever an accident of running one.
+coverage-browser-*.json
