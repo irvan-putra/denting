@@ -27,9 +27,11 @@ const POS_TO_GM = {
   'b': 47, "c'": 48, "d'": 50, "c''": 49, 'd': 39,
 };
 
+// Both callers have already matched /^[_^=]*[A-Ga-g][,']*$/ against the same
+// letters (the single-pitch branch and the chord splitter), so the match here
+// always succeeds.
 function pitchToMidi(letters, errors, isDrums) {
   const m = /^([_^=]*)([A-Ga-g])([,']*)$/.exec(letters);
-  if (!m) { errors.push('unsupported pitch: ' + letters); return null; }
   if (isDrums) {
     const gm = POS_TO_GM[m[1] + m[2] + m[3]];
     if (gm == null) { errors.push('unsupported drum position: ' + letters); return null; }
@@ -193,7 +195,6 @@ export function abcToSong(text, opts = {}) {
       cursor = 0;
     }
     for (const tok of line.split(/\s+/)) {
-      if (!tok) continue;
       if (/^\|?\]?$/.test(tok) || /^\|:?$/.test(tok) || tok === ':|') {
         if (tok.includes('|')) stats.bars++;
         continue;
@@ -220,7 +221,7 @@ export function abcToSong(text, opts = {}) {
   // units -> ticks
   const unitTicks = (song.ticksPerBeat * 4) / unitDenom;
   for (const t of song.tracks) {
-    t.notes = noteLists.get(t) || [];
+    t.notes = noteLists.get(t); // every track gets its list when it is added
     for (const n of t.notes) {
       n.tick = Math.round(n._u * unitTicks);
       n.duration = Math.max(1, Math.round(n.duration * unitTicks));

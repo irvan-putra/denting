@@ -79,7 +79,7 @@ export function handoffDocument(song) {
     const instrument = t.isDrums ? 'Drums (General MIDI, channel 10)'
       : (GM_PROGRAMS[t.program] || 'program ' + t.program);
     lines.push('- **' + (t.name || instrument) + '** - ' + instrument +
-      ', ' + t.notes.length + ' notes. ' + (roles.get(t) || ''));
+      ', ' + t.notes.length + ' notes. ' + roles.get(t));
   }
   lines.push('');
   lines.push('## Moments that matter');

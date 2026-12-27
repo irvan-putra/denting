@@ -1,5 +1,5 @@
 // Minimal test runner: node tests/run.js
-import { writeSmf, readSmf } from '../core/smf.js';
+import { writeSmf, readSmf, vlq } from '../core/smf.js';
 import { newSong, addTrack, tickToSeconds, secondsToTick, GM_PROGRAMS } from '../core/model.js';
 import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot, shiftBeats } from '../core/engine.js';
 import { describeRoles, handoffDocument } from '../core/handoff.js';
@@ -1216,6 +1216,189 @@ function fixture() {
 {
   const res = applyPlan(fixture(), { op: 'louder' });
   ok(res.handled && !res.explanation.includes('Aimed at'), 'director: a plan with no aim covers the song and says nothing about aiming');
+}
+
+// checks: a warning that names a count says it in the singular when exactly one
+// note is at fault, and the drum warning counts its own kind of note.
+{
+  const overlapping = newSong({ bpm: 200 });
+  const one = addTrack(overlapping, { name: 'one', program: 10 });
+  one.notes.push(
+    { tick: 0, duration: 100, pitch: 60, velocity: 100 },
+    { tick: 50, duration: 100, pitch: 60, velocity: 100 },
+    { tick: 400, duration: 100, pitch: 62, velocity: 100 },
+  );
+  const overlap = checkNotes(overlapping).find(f => f.id === 'overlap');
+  ok(overlap && overlap.text.includes('1 note overlap'), 'checks: a single overlap reads in the singular');
+
+  const tiny = newSong({ bpm: 200 });
+  const shortTrack = addTrack(tiny, { name: 'short', program: 10 });
+  shortTrack.notes.push(
+    { tick: 0, duration: 1, pitch: 60, velocity: 100 },
+    { tick: 400, duration: 400, pitch: 62, velocity: 100 },
+  );
+  const tinyFinding = checkNotes(tiny).find(f => f.id === 'tiny-notes');
+  ok(tinyFinding && tinyFinding.text.includes('1 note last under 30 ms'), 'checks: a single too-short note reads in the singular');
+
+  const edged = newSong({ bpm: 120 });
+  const edgeTrack = addTrack(edged, { name: 'edge', program: 10 });
+  edgeTrack.notes.push(
+    { tick: 0, duration: 100, pitch: 20, velocity: 100 },
+    { tick: 200, duration: 100, pitch: 60, velocity: 100 },
+  );
+  const edgeFinding = checkNotes(edged).find(f => f.id === 'edge-pitch');
+  ok(edgeFinding && edgeFinding.text.includes('1 note outside the piano'), 'checks: a single out-of-range note reads in the singular');
+
+  const drummed = newSong({ bpm: 120 });
+  const drumTrack = addTrack(drummed, { name: 'kit', isDrums: true });
+  drumTrack.notes.push(
+    { tick: 0, duration: 60, pitch: 20, velocity: 100 },
+    { tick: 200, duration: 60, pitch: 36, velocity: 100 },
+  );
+  const drumFinding = checkNotes(drummed).find(f => f.id === 'drum-range');
+  ok(drumFinding && drumFinding.text.includes('1 drum note outside'), 'checks: a single out-of-range drum note reads in the singular');
+}
+
+// checks: the same warnings in the plural when more than one note is at fault.
+{
+  const overlapping = newSong({ bpm: 200 });
+  const two = addTrack(overlapping, { name: 'two', program: 10 });
+  two.notes.push(
+    { tick: 0, duration: 100, pitch: 60, velocity: 100 },
+    { tick: 50, duration: 100, pitch: 60, velocity: 100 },
+    { tick: 200, duration: 100, pitch: 62, velocity: 100 },
+    { tick: 250, duration: 100, pitch: 62, velocity: 100 },
+  );
+  const overlap = checkNotes(overlapping).find(f => f.id === 'overlap');
+  ok(overlap && overlap.text.includes('2 notes overlap'), 'checks: two overlaps read in the plural');
+
+  const tiny = newSong({ bpm: 200 });
+  const shortTrack = addTrack(tiny, { name: 'short', program: 10 });
+  shortTrack.notes.push(
+    { tick: 0, duration: 1, pitch: 60, velocity: 100 },
+    { tick: 2, duration: 1, pitch: 62, velocity: 100 },
+    { tick: 400, duration: 400, pitch: 64, velocity: 100 },
+  );
+  const tinyFinding = checkNotes(tiny).find(f => f.id === 'tiny-notes');
+  ok(tinyFinding && tinyFinding.text.includes('2 notes last under 30 ms'), 'checks: two too-short notes read in the plural');
+
+  const edged = newSong({ bpm: 120 });
+  const edgeTrack = addTrack(edged, { name: 'edge', program: 10 });
+  edgeTrack.notes.push(
+    { tick: 0, duration: 100, pitch: 20, velocity: 100 },
+    { tick: 200, duration: 100, pitch: 110, velocity: 100 },
+    { tick: 400, duration: 100, pitch: 60, velocity: 100 },
+  );
+  const edgeFinding = checkNotes(edged).find(f => f.id === 'edge-pitch');
+  ok(edgeFinding && edgeFinding.text.includes('2 notes outside the piano'), 'checks: two out-of-range notes read in the plural');
+
+  const drummed = newSong({ bpm: 120 });
+  const drumTrack = addTrack(drummed, { name: 'kit', isDrums: true });
+  drumTrack.notes.push(
+    { tick: 0, duration: 60, pitch: 20, velocity: 100 },
+    { tick: 100, duration: 60, pitch: 21, velocity: 100 },
+    { tick: 200, duration: 60, pitch: 36, velocity: 100 },
+  );
+  const drumFinding = checkNotes(drummed).find(f => f.id === 'drum-range');
+  ok(drumFinding && drumFinding.text.includes('2 drum notes outside'), 'checks: two out-of-range drum notes read in the plural');
+}
+
+// library: a fragment saved from an unnamed part, a drum fragment, and a song
+// whose library has never existed. Each of those is a different way the
+// insert has to decide whether it can reuse a part.
+{
+  const source = newSong({ bpm: 100 });
+  const unnamed = addTrack(source, { program: 10 });
+  unnamed.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  const drums = addTrack(source, { isDrums: true });
+  drums.notes.push({ tick: 0, duration: 120, pitch: 36, velocity: 100 });
+  saveFragment(source, { tracks: [0] }, 'nameless', { fromTick: 0, toTick: Infinity, tracks: [0] });
+  saveFragment(source, { tracks: [1] }, 'kit', { fromTick: 0, toTick: Infinity, tracks: [1] });
+  eq(source.libraryRefs.find(f => f.name === 'nameless').notes[0].part, null, 'library: a fragment from an unnamed part keeps a null part');
+
+  const target = newSong({ bpm: 100 });
+  target.libraryRefs = source.libraryRefs;
+  addTrack(target, { program: 10 });
+  eq(insertFragment(target, 'nameless', 1), 1, 'library: a nameless fragment inserts into the unnamed part');
+  eq(target.tracks.length, 1, 'library: and reuses that part rather than making one');
+
+  const fresh = newSong({ bpm: 100 });
+  fresh.libraryRefs = source.libraryRefs;
+  eq(insertFragment(fresh, 'nameless', 1), 1, 'library: a song with no part at all gets one');
+  eq(fresh.tracks[0].name, 'nameless', 'library: the new part takes the fragment name when the part had none');
+
+  const drumTarget = newSong({ bpm: 100 });
+  drumTarget.libraryRefs = source.libraryRefs;
+  eq(insertFragment(drumTarget, 'kit', 0), 1, 'library: a drum fragment inserts');
+  ok(drumTarget.tracks[0].isDrums && drumTarget.tracks[0].program === null, 'library: a drum fragment makes a drum part, not a melodic one');
+
+  const empty = newSong({ bpm: 100 });
+  empty.libraryRefs = undefined;
+  let msg = '';
+  try { insertFragment(empty, 'anything', 0); } catch (e) { msg = e.message; }
+  eq(msg, 'no fragment named "anything"', 'library: a song whose library has never existed says so');
+}
+
+// director: a plan that aims at the part nobody named, and one that gives only
+// an end beat. The label has to fall back to the part's position, and the open
+// start has to read as beat 0.
+{
+  const song = newSong({ bpm: 120 });
+  const t = addTrack(song, { program: 0 });
+  t.notes.push({ tick: 0, duration: 240, pitch: 60, velocity: 90 });
+  t.notes.push({ tick: 480, duration: 240, pitch: 62, velocity: 90 });
+  const res = applyPlan(song, { op: 'louder', track: '', toBeat: 1 });
+  ok(res.handled, 'director: a plan can aim at the part that has no name');
+  ok(res.explanation.includes('Aimed at: track 1, beats 0 to 1.'),
+     'director: an unnamed part is named by its position, and an aim with only an end beat starts at 0');
+}
+
+// smf: the refusals, the two header shapes a file we wrote never has, and a
+// program change on the drum channel. Plus abc: the tokens the exporter never
+// writes but an imported score can contain.
+{
+  let msg = '';
+  try { vlq(-1); } catch (e) { msg = e.message; }
+  eq(msg, 'vlq: bad value -1', 'smf: a negative variable-length value is refused');
+
+  const u32b = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+  const u16b = (v) => [(v >>> 8) & 255, v & 255];
+  const enc = (s) => Array.from(s, ch => ch.charCodeAt(0));
+  const chunk = (events) => [...enc('MTrk'), ...u32b(events.length), ...events];
+  const header = (hlen, extra, division) =>
+    [...enc('MThd'), ...u32b(hlen), ...u16b(0), ...u16b(1), ...u16b(division), ...extra];
+  const eot = [0x00, 0xff, 0x2f, 0x00];
+
+  msg = '';
+  try { readSmf(new Uint8Array([0x4d, 0x54, 0x68, 0x00, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0])); }
+  catch (e) { msg = e.message; }
+  eq(msg, 'smf: bad magic at 3', 'smf: a file that does not start with MThd is refused');
+
+  msg = '';
+  try { readSmf(new Uint8Array([...header(6, [], 0xe250), ...chunk(eot)])); }
+  catch (e) { msg = e.message; }
+  eq(msg, 'smf: SMPTE time division is not supported', 'smf: an SMPTE division is refused by name');
+
+  const longHeader = readSmf(new Uint8Array([...header(8, [0, 0], 480), ...chunk(eot)]));
+  eq(longHeader.ticksPerBeat, 480, 'smf: a header longer than six bytes is read, not refused');
+
+  const drumProgram = readSmf(new Uint8Array([...header(6, [], 480), ...chunk([0x00, 0xc9, 40, ...eot])]));
+  ok(drumProgram.tracks[0].isDrums, 'smf: a program change on channel 9 marks the track as drums');
+  ok(drumProgram.tracks[0].program == null, 'smf: and is kept as a raw event rather than a program');
+
+  const bad = (body) => {
+    const r = abcToSong('X: 1\nM: 4/4\nL: 1/4\nK: C\n' + body + '\n');
+    return { errors: r.errors, song: r.song };
+  };
+  ok(bad('X4').errors.some(e => e === 'unsupported token: X4'), 'abc: a token that is not a pitch is reported by the branch that reads tokens');
+  const neutral = bad('=C ^F _B');
+  eq(neutral.song.tracks[0].notes.length, 3, 'abc: a natural, a sharp and a flat all read as pitches');
+  eq(neutral.song.tracks[0].notes[0].pitch, 60, 'abc: a natural sign leaves the pitch where the letter puts it');
+  ok(bad('[C4]').errors.some(e => e === 'unsupported chord contents: [C4]'), 'abc: a chord with a length inside is reported');
+  ok(bad('[C,,,,,,,]').errors.some(e => e.startsWith('pitch out of MIDI range')), 'abc: a chord whose note is out of range is reported');
+  eq(bad(' C4  D4').song.tracks[0].notes.length, 2, 'abc: a body line with extra spaces still reads its notes');
+  const glued = bad('C4|D4 E4');
+  ok(glued.song.tracks[0].notes.length === 3 && glued.song.markers !== undefined, 'abc: barlines glued to notes still split them');
 }
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

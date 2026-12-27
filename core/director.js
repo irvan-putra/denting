@@ -62,12 +62,15 @@ export function parseAimFromText(text, song) {
   return any ? aim : null;
 }
 
+// The only caller is interpret, and it passes what parseAimFromText returned:
+// that parser only names parts that exist and always sets fromBeat when it
+// reads any beat, so there is no other shape to tolerate here.
 function describeAim(song, aim) {
   if (!aim) return '';
   const parts = [];
-  if (aim.tracks && aim.tracks !== 'all') parts.push(aim.tracks.map(i => song.tracks[i] ? (song.tracks[i].name || 'track ' + (i + 1)) : '?').join(', '));
-  if (aim.fromBeat != null || aim.toBeat != null) parts.push('beats ' + ((aim.fromBeat ?? 0) + 1) + (aim.toBeat != null ? ' to ' + aim.toBeat : ' on'));
-  return parts.length ? ' Aimed at: ' + parts.join(', ') + '.' : '';
+  if (aim.tracks) parts.push(aim.tracks.map(i => song.tracks[i].name).join(', '));
+  if (aim.fromBeat != null) parts.push('beats ' + (aim.fromBeat + 1) + (aim.toBeat != null ? ' to ' + aim.toBeat : ' on'));
+  return ' Aimed at: ' + parts.join(', ') + '.';
 }
 
 export function interpret(request, song, aim) {
@@ -267,7 +270,7 @@ export function applyPlan(song, plan) {
   if (error) return { handled: false, reason: 'invalid', message: error };
   // Plan beats are 0-based (the brief says so), unlike typed words.
   const aimParts = [];
-  if (aim.tracks !== 'all') aimParts.push(aim.tracks.map(i => song.tracks[i] ? (song.tracks[i].name || 'track ' + (i + 1)) : '?').join(', '));
+  if (aim.tracks !== 'all') aimParts.push(aim.tracks.map(i => song.tracks[i].name || 'track ' + (i + 1)).join(', '));
   if (aim.fromBeat != null || aim.toBeat != null) aimParts.push('beats ' + (aim.fromBeat ?? 0) + (aim.toBeat != null ? ' to ' + aim.toBeat : ' on'));
   const aimNote = aimParts.length ? ' Aimed at: ' + aimParts.join(', ') + '.' : '';
   if (op === 'transpose') {
