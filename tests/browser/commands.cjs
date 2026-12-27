@@ -20,10 +20,16 @@ await cov.start(p);
 const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
 
+// Every sentence waits for the page to answer a different thing than it said
+// before, so a read that lands before the update throws instead of quietly
+// asserting on the previous answer.
 async function say(text){
+  const before=(await p.locator('#status').textContent())||'';
   await p.locator('#request').fill(text);
   await p.locator('#send').click();
-  await delay(300);
+  try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,before,{timeout:8000});}
+  catch(e){throw new Error('the page did not answer '+JSON.stringify(text));}
+  await delay(120);
   return (await p.locator('#status').textContent()) || '';
 }
 
@@ -59,12 +65,18 @@ ok('an unclear transpose asks for the interval', s.includes('Transpose by how mu
 
 // Aiming in words, and the everyday edits the words steer: a part, a beat
 // range, a single beat, a half, and the interval words a transpose accepts.
+// Words that name a part are a promise about which music moves. When the part
+// is not in this piece the page says so and changes nothing, rather than
+// quietly making the whole score louder.
 s=await say('only the drums, make it louder');
-ok('aiming at a part says what the edit was aimed at', /Made \d+ notes louder/.test(s) && s.includes('Aimed at:'), s);
+ok('naming a part that is not here changes nothing and names the parts that are',
+   s.includes('There is no "drums" part here') && s.includes('nothing was changed') && s.includes('Parts here:'), s);
+s=await say('only the supplied melody, make it louder');
+ok('aiming at a part says what the edit was aimed at', /Made \d+ note/.test(s) && s.includes('Aimed at: Supplied melody'), s);
 s=await say('beats 2 to 4 louder');
 ok('a beat range aims the edit and is named back', s.includes('beats 2 to 4'), s);
 s=await say('beat 3 softer');
-ok('a single beat aims the edit', /Made \d+ notes softer/.test(s) && s.includes('beat 3'), s);
+ok('a single beat aims the edit', /Made \d+ note softer/.test(s) && s.includes('Aimed at: beat 3.'), s);
 s=await say('first half louder');
 ok('a half aims the edit', /Made \d+ notes louder/.test(s) && s.includes('Aimed at:'), s);
 

@@ -21,6 +21,8 @@ function parseClock(text) {
 
 function m1(sec) { return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
 
+function notes(n) { return n + (n === 1 ? ' note' : ' notes'); }
+
 // Aiming in words: "only the drums", "beat 3", "beats 2 to 4", "the
 // first half". Beat numbers count from 1, the way people count.
 // Returns null when the words carry no aim, so the caller's aim stands.
@@ -69,7 +71,12 @@ function describeAim(song, aim) {
   if (!aim) return '';
   const parts = [];
   if (aim.tracks) parts.push(aim.tracks.map(i => song.tracks[i].name).join(', '));
-  if (aim.fromBeat != null) parts.push('beats ' + (aim.fromBeat + 1) + (aim.toBeat != null ? ' to ' + aim.toBeat : ' on'));
+  if (aim.fromBeat != null) {
+    const first = aim.fromBeat + 1;
+    // One beat aimed at is a beat, not a range that begins and ends on itself.
+    const one = aim.toBeat != null && aim.toBeat === aim.fromBeat + 1;
+    parts.push(one ? 'beat ' + first : 'beats ' + first + (aim.toBeat != null ? ' to ' + aim.toBeat : ' on'));
+  }
   return ' Aimed at: ' + parts.join(', ') + '.';
 }
 
@@ -77,6 +84,18 @@ export function interpret(request, song, aim) {
   const text = request.trim().toLowerCase();
   if (!text) return { handled: false, reason: 'empty' };
   const wordAim = parseAimFromText(text, song);
+  // "only the drums" when there are no drums used to aim nothing and quietly
+  // apply the edit to the whole piece. Words that name a part are a promise
+  // about which music moves; when the part is not here, say so and move nothing.
+  const named = text.match(/(?:only|just)\s+the\s+([a-z0-9][a-z0-9 ]*?)(?:\s+part)?(?:[,.;!?]|$)/);
+  if (named && !(wordAim && wordAim.tracks) && !/first|second|last|half|beat/.test(named[1])) {
+    const here = song.tracks.map(t => t.name || '(untitled)').filter(Boolean);
+    return {
+      handled: false,
+      reason: 'unclear',
+      message: 'There is no "' + named[1].trim() + '" part here, so nothing was changed. Parts here: ' + (here.join(', ') || 'none yet') + '.',
+    };
+  }
   const effectiveAim = wordAim || aim;
   const aimNote = describeAim(song, wordAim);
 
@@ -168,14 +187,14 @@ export function interpret(request, song, aim) {
     const n = transpose(song, semis, effectiveAim);
     return {
       handled: true,
-      explanation: 'Transposed ' + n + ' notes ' + (semis > 0 ? 'up' : 'down') + ' ' + Math.abs(semis) + ' semitone' + (Math.abs(semis) === 1 ? '' : 's') + '. Drums left as they are.' + aimNote,
+      explanation: 'Transposed ' + notes(n) + ' ' + (semis > 0 ? 'up' : 'down') + ' ' + Math.abs(semis) + ' semitone' + (Math.abs(semis) === 1 ? '' : 's') + '. Drums left as they are.' + aimNote,
     };
   }
   if (/\blouder|softer|quiet|volume\b/.test(text)) {
     const up = /louder/.test(text);
     const factor = up ? 1.25 : 0.8;
     const n = scaleVelocity(song, factor, effectiveAim);
-    return { handled: true, explanation: 'Made ' + n + ' notes ' + (up ? 'louder' : 'softer') + ' (velocity x' + factor + ').' + aimNote };
+    return { handled: true, explanation: 'Made ' + notes(n) + ' ' + (up ? 'louder' : 'softer') + ' (velocity x' + factor + ').' + aimNote };
   }
   if (/\bfaster|slower|tempo|bpm\b/.test(text)) {
     const cur = song.tempoMap[0] ? song.tempoMap[0].bpm : 120;
@@ -279,7 +298,7 @@ export function applyPlan(song, plan) {
       return { handled: false, reason: 'invalid', message: 'transpose needs "amount": a nonzero whole number of semitones (48 at most).' };
     }
     const n = transpose(song, semis, aim);
-    return { handled: true, explanation: 'Transposed ' + n + ' notes ' + (semis > 0 ? 'up' : 'down') + ' ' + Math.abs(semis) + ' semitone' + (Math.abs(semis) === 1 ? '' : 's') + '. Drums left as they are.' + aimNote };
+    return { handled: true, explanation: 'Transposed ' + notes(n) + ' ' + (semis > 0 ? 'up' : 'down') + ' ' + Math.abs(semis) + ' semitone' + (Math.abs(semis) === 1 ? '' : 's') + '. Drums left as they are.' + aimNote };
   }
   if (op === 'louder' || op === 'softer') {
     const up = op === 'louder';
