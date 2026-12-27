@@ -16,7 +16,7 @@ jobs:
     # failure stops the deploy: for a web project, the Pages deploy IS the
     # release, so this is the preventive boundary. Same pinned reviewed
     # commit as the rest of the family.
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@d16abf1f8f11943eaf6fd704186c8d9797d61356
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@bf8240db4905516bcbbb67c3d41798f4869d7fbe
     with:
       app: denting
       published: false
