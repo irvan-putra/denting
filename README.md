@@ -115,5 +115,6 @@ One line per open item, and the line points at the issue that carries it.
 
 - [#4 Unit tests for the logic the browser tests reach through the page](https://github.com/irvan-putra/denting/issues/4)
 - [#5 Collect coverage from the browser flows that already run](https://github.com/irvan-putra/denting/issues/5)
+- [#6 Mutation testing: the gate, the weekly run and the first measurement](https://github.com/irvan-putra/denting/issues/6)
 
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
