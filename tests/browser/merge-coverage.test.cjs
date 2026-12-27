@@ -56,6 +56,26 @@ check('a file only one flow loaded is kept whole', () => {
   assert.equal(merged.files[0].total, 3);
 });
 
+// Two compiles of one file draw their boundaries differently. A wide range one
+// flow never entered is covered when another flow entered a range inside it -
+// the false gap this merge used to report over the plan branches.
+check('a zero range another report entered at the same start is not a gap', () => {
+  const a = report([{ file: '/core/director.js', covered: 0, total: 1, ranges: ranges([[100, 300, 0]]) }]);
+  const b = report([{ file: '/core/director.js', covered: 1, total: 1, ranges: ranges([[100, 260, 4]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].total, 2);
+  assert.equal(merged.files[0].covered, 2, 'the same code unit ran; only the end differs');
+});
+
+// And the opposite: a zero range nothing entered stays a gap.
+check('a zero range nothing entered stays a gap', () => {
+  const a = report([{ file: '/core/director.js', covered: 0, total: 2, ranges: ranges([[100, 300, 0], [400, 500, 0]]) }]);
+  const b = report([{ file: '/core/director.js', covered: 1, total: 1, ranges: ranges([[120, 180, 2]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].total, 3);
+  assert.equal(merged.files[0].covered, 1, 'both zeros are gaps: nothing was entered at their starts');
+});
+
 // Vendor is a category, not a deletion: it is kept in the report and left out
 // of the gated figure.
 check('vendor code is reported beside the figure, not inside it', () => {

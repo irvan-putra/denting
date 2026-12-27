@@ -38,8 +38,26 @@ function mergeFile(entries) {
       ranges.set(key, Math.max(ranges.get(key) || 0, range.count));
     }
   }
+  // Two compiles of the same file draw their range boundaries differently: one
+  // report can end a range earlier than another and so call a wider range
+  // uncovered while the narrower one was entered. A zero range therefore counts
+  // as covered when another report entered a range that starts at the same
+  // offset. Matching whole spans or any overlap would be worse than useless - a
+  // file's root range is entered once and spans every byte, so an overlap rule
+  // marks every gap covered.
+  const enteredStarts = new Set();
+  for (const [key, count] of ranges) {
+    if (count <= 0) continue;
+    enteredStarts.add(Number(key.split('-')[0]));
+  }
   let covered = 0;
-  for (const count of ranges.values()) if (count > 0) covered += 1;
+  for (const [key, count] of ranges) {
+    if (count > 0) {
+      covered += 1;
+      continue;
+    }
+    if (enteredStarts.has(Number(key.split('-')[0]))) covered += 1;
+  }
   return {
     file: entries[0].file || entries[0].url,
     covered,
