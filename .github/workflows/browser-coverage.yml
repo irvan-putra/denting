@@ -49,6 +49,17 @@ jobs:
       - name: score chords
         if: always()
         run: node tests/browser/score-chords.cjs http://127.0.0.1:8140
+      - name: Gate the figures at every range covered
+        # Every flow's report, not just the last one: each flow writes its own file, and a flow
+        # that wrote none is a failure here rather than a flow nobody looked at.
+        run: |
+          python3 tools/browser-coverage-gate.py \
+            coverage-browser-guide-flow.json \
+            coverage-browser-guide-viewport.json \
+            coverage-browser-player-timeline.json \
+            coverage-browser-assistant-bridge.json \
+            coverage-browser-fresh-aim.json \
+            coverage-browser-score-chords.json
       - name: Keep the figures these runs measured
         if: always()
         uses: actions/upload-artifact@v4
