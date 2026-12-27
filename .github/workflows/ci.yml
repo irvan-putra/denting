@@ -8,7 +8,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: node tests/run.js
+      # The tests, and the coverage gate: 100% statements, branches, functions
+      # and lines of core/, nothing excluded. It went on while the figure was
+      # still short, on purpose - a gate that waits for a green number is a gate
+      # that is not there. ci/coverage.sh is where the thresholds live.
+      - name: tests, with the coverage gate
+        run: sh ci/coverage.sh
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install mido

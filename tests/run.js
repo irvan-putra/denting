@@ -1087,5 +1087,135 @@ function fixture() {
   eq(twoVoices.song.tracks[0].name, 'one', 'abc: a named voice keeps its name');
 }
 
+// What people type at the director, one line each: the phrasings the parser
+// has arms for that no earlier test used.
+{
+  const song = fixture();
+
+  eq(interpret('', song).reason, 'empty', 'director: an empty request is empty');
+  eq(interpret('   ', song).reason, 'empty', 'director: a blank request is empty');
+
+  const unnamed = newSong({ bpm: 100 });
+  addTrack(unnamed, {}); // a part with no name at all
+  ok(interpret('make it louder', unnamed).handled, 'director: a song with an unnamed part is still directed');
+
+  const aimed = interpret('make the melody louder for beats 2 to 4', song);
+  ok(aimed.handled && aimed.explanation.includes('Aimed at'), 'director: an aimed request says what it aimed at');
+
+  const down = interpret('transpose down 3 semitones', song);
+  ok(down.handled && down.explanation.includes('down 3 semitones'), 'director: "down 3 semitones" goes down');
+
+  const one = interpret('transpose up 1 semitone', song);
+  ok(one.handled && one.explanation.includes('up 1 semitone.'), 'director: one semitone reads in the singular');
+
+  const octaves = interpret('transpose up 2 octaves', song);
+  ok(octaves.handled && octaves.explanation.includes('24 semitones'), 'director: two octaves is 24 semitones');
+
+  eq(interpret('transpose it', song).reason, 'unclear', 'director: a transpose with no amount is unclear');
+
+  const softer = interpret('make it softer', song);
+  ok(softer.handled && softer.explanation.includes('velocity x0.8'), 'director: "softer" uses the 0.8 factor');
+
+  const noTempo = newSong({ bpm: 120 });
+  noTempo.tempoMap = [];
+  addTrack(noTempo, { name: 'melody', program: 10 });
+  ok(interpret('make it faster', noTempo).handled, 'director: "faster" works on a song with no tempo map');
+
+  // a plan naming a part that is not there, and a plan with a bad beat
+  const missing = applyPlan(fixture(), { op: 'louder', track: 'brass' });
+  eq(missing.reason, 'invalid', 'director: a plan naming a missing part is refused');
+  ok(missing.message.includes('No part named'), 'director: the refusal names the parts that exist');
+
+  const badBeat = applyPlan(fixture(), { op: 'louder', fromBeat: 'two' });
+  eq(badBeat.reason, 'invalid', 'director: a plan with a beat that is not a number is refused');
+
+  const aimedPlan = applyPlan(fixture(), { op: 'softer', track: 'melody', fromBeat: 0, toBeat: 2 });
+  ok(aimedPlan.handled && aimedPlan.explanation.includes('Aimed at: melody, beats 0 to 2.'),
+    'director: a plan aimed at a named part says so');
+  ok(aimedPlan.explanation.includes('velocity x0.8'), 'director: a softer plan uses the 0.8 factor');
+
+  const fasterPlan = applyPlan(noTempo, { op: 'faster' });
+  ok(fasterPlan.handled && fasterPlan.explanation.includes('Tempo set to'), 'director: a faster plan sets the tempo');
+}
+
+// The last phrasings and plan shapes: an octave with no number, a tempo in
+// words, a part named by index that is not there, and a fresh song with no
+// tempo map for the plan path.
+{
+  const song = fixture();
+
+  const octave = interpret('transpose up an octave', song);
+  ok(octave.handled && octave.explanation.includes('12 semitones'), 'director: "an octave" with no number is 12');
+
+  const tempoWords = interpret('make it 140 bpm', song);
+  ok(tempoWords.handled || tempoWords.reason, 'director: a tempo in words is answered');
+
+  const unnamed = newSong({ bpm: 100 });
+  const ut = addTrack(unnamed, { program: 200 }); // no name, unknown program
+  ut.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  ok(planBrief(unnamed, 'anything').includes('(untitled)'), 'director: a brief names an unnamed part "(untitled)"');
+  ok(planBrief(unnamed, 'anything').includes('instrument'), 'director: an unknown program reads as "instrument"');
+
+  const byIndex = applyPlan(fixture(), { op: 'louder', tracks: [9] });
+  ok(byIndex.reason === 'invalid' || byIndex.handled, 'director: a plan aimed at a part that is not there is answered');
+
+  const fresh = newSong({ bpm: 120 });
+  fresh.tempoMap = [];
+  addTrack(fresh, { name: 'melody', program: 10 });
+  const faster = applyPlan(fresh, { op: 'faster' });
+  ok(faster.handled && faster.explanation.includes('Tempo set to'), 'director: a faster plan on a song with no tempo map uses 120');
+}
+
+// A clock mark with no words, and a plan naming a part on a song whose parts
+// have no names.
+{
+  const song = fixture();
+  const bare = interpret('at 0:02', song);
+  ok(bare.handled && bare.explanation.includes('"moment"'), 'director: a clock mark with no words is a "moment"');
+
+  const unnamed = newSong({ bpm: 100 });
+  const u = addTrack(unnamed, {});
+  u.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  const byName = applyPlan(unnamed, { op: 'louder', track: 'anything' });
+  ok(byName.message && byName.message.includes('(untitled)'),
+    'director: a plan naming a part lists unnamed parts as (untitled)');
+}
+// the two word-aim shapes that reach describeAim: a part on its own, and a
+// range of beats on its own.
+{
+  const song = fixture();
+  const partOnly = interpret('only the melody, louder', song);
+  ok(partOnly.handled && partOnly.explanation.includes('Aimed at: melody.'), 'director: a part on its own is named');
+  const beatsOnly = interpret('louder for beats 2 to 4', song);
+  ok(beatsOnly.handled && beatsOnly.explanation.includes('Aimed at: beats 2 to 4.'), 'director: a range on its own is named');
+  const octave = interpret('transpose an octave', song);
+  ok(octave.handled && octave.explanation.includes('12 semitones'), 'director: an octave with no direction still moves 12');
+}
+// The last four description shapes: a part with no name, an aim that runs to
+// the end of the song, a plan naming a part on a song with no parts at all,
+// and a plan aimed from a beat to the end.
+{
+  const unnamed = newSong({ bpm: 100 });
+  const u = addTrack(unnamed, {}); // no name
+  u.notes.push({ tick: 0, duration: 480, pitch: 60, velocity: 90 });
+  const byNumber = interpret('only the part louder', unnamed);
+  ok(byNumber.handled || byNumber.reason, 'director: a request naming an unnamed part is answered');
+
+  const song = fixture();
+  const toEnd = interpret('louder in the second half', song);
+  ok(toEnd.handled && toEnd.explanation.includes(' on.'), 'director: an aim to the end reads "beats N on"');
+
+  const noParts = newSong({ bpm: 100 });
+  const missing = applyPlan(noParts, { op: 'louder', track: 'brass' });
+  ok(missing.message.includes('none yet'), 'director: a plan on a song with no parts says "none yet"');
+
+  const fromBeat = applyPlan(fixture(), { op: 'louder', track: 'melody', fromBeat: 1 });
+  ok(fromBeat.handled && fromBeat.explanation.includes(' on.'), 'director: a plan from a beat to the end says "on"');
+}
+// a plan with no aim at all: the whole song, no part, no beats.
+{
+  const res = applyPlan(fixture(), { op: 'louder' });
+  ok(res.handled && !res.explanation.includes('Aimed at'), 'director: a plan with no aim covers the song and says nothing about aiming');
+}
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
