@@ -46,6 +46,31 @@ async function applyPending(){
 }
 
 await p.goto(BASE+'/?fresh=plan'+Date.now(),{waitUntil:'networkidle'});
+
+// A piece with nothing in it yet. The brief has to say so rather than describe
+// parts that are not there, and a plan on an empty piece has to move nothing
+// and say what it did.
+let emptyBefore=await status();
+await p.locator('#request').fill('make it faster');
+await p.locator('#askAssistant').click();
+let emptyStatus=await answered(emptyBefore,'the brief for an empty piece');
+const emptyBrief=await p.locator('#briefOut').inputValue();
+ok('the brief of an empty piece says there is no music yet', emptyBrief.includes('- no music yet'), emptyBrief.slice(0,160));
+ok('the brief of an empty piece says the purpose was not stated', emptyBrief.includes('- purpose: (not stated)'), emptyBrief.slice(0,160));
+let emptyChecked=await pastePlan('{"op":"faster"}');
+ok('a faster plan on an empty piece checks from the default 120', emptyChecked.includes('Plan checked')&&(await p.locator('#planPreview').textContent()).includes('was 120'), emptyChecked);
+let emptyApplied=await applyPending();
+ok('applying it reports the default it came from', /Tempo set to 132 bpm \(was 120\)/.test(emptyApplied), emptyApplied);
+await pastePlan('{"op":"transpose","amount":2}');
+let emptyTransposed=await applyPending();
+ok('a transpose on an empty piece moves nothing', /Transposed 0 notes up 2 semitones/.test(emptyTransposed), emptyTransposed);
+await pastePlan('{"op":"louder","fromBeat":0}');
+let emptyLouder=await applyPending();
+ok('a louder plan over a beat range on an empty piece moves nothing and says where', /Made 0 notes louder/.test(emptyLouder)&&emptyLouder.includes('Aimed at: beats 0'), emptyLouder);
+await pastePlan('{"op":"tempo","bpm":90}');
+let emptyTempo=await applyPending();
+ok('a tempo plan applies on an empty piece', /Tempo set to 90 bpm/.test(emptyTempo), emptyTempo);
+
 await p.locator('#loadExample').click();
 await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded'),null,{timeout:20000});
 
