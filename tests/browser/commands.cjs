@@ -1,0 +1,66 @@
+// The command vocabulary, typed into the page's own request box.
+//
+// The guide flow drives the guided steps and the player flow drives the
+// timeline; this drives the sentences a person types at any point - a marker,
+// a tempo change, saving and inserting a fragment, keeping a prompt, a
+// transpose, the library listing, and a note that is discussion rather than an
+// edit. Each is asserted on the sentence the page answers with, so a command
+// that stops being understood fails here rather than quietly covering less.
+const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
+const {spawn}=require('child_process');
+const BASE=process.argv[2];
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let server=null;
+(async()=>{
+if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8141','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
+const p=await (await b.newContext({viewport:{width:1200,height:1000}})).newPage();
+await cov.start(p);
+const errs=[];p.on('pageerror',e=>errs.push(e.message));
+const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
+
+async function say(text){
+  await p.locator('#request').fill(text);
+  await p.locator('#send').click();
+  await delay(300);
+  return (await p.locator('#status').textContent()) || '';
+}
+
+await p.goto(BASE+'/?fresh=commands'+Date.now(),{waitUntil:'networkidle'});
+await p.locator('#loadExample').click();
+await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded'),null,{timeout:20000});
+
+// A marker on a beat, and one at a clock time.
+let s=await say('mark beat 8: the big reveal');
+ok('a marker on a beat is marked', s.includes('Marked "the big reveal" at beat 8'), s);
+s=await say('at 0:42 everyone looks at the stage');
+ok('a marker at a clock time is marked', s.includes('Marked') && s.includes('beat'), s);
+
+// The library: save the aimed music, insert it, keep a prompt, list it.
+s=await say('save this as fanfare');
+ok('saving a fragment says how many notes', /Saved \d+ notes as fragment "fanfare"/.test(s), s);
+s=await say('insert fanfare at beat 16');
+ok('inserting a fragment says how many notes it added', /Inserted "fanfare" at beat 16 \(\d+ notes added\)/.test(s), s);
+s=await say('prompt Warmth: keep it low and slow');
+ok('keeping a prompt names it', s.toLowerCase().includes('saved prompt "warmth"'), s);
+s=await say('library');
+ok('the library lists what was kept', s.includes('fanfare') && s.toLowerCase().includes('warmth'), s);
+
+// A tempo at a beat, a transpose, and a thought that is not an edit.
+s=await say('90 bpm at beat 8');
+ok('a tempo at a beat is set', s.includes('Tempo changes to 90 bpm at beat 8'), s);
+s=await say('transpose up 2');
+ok('a transpose says how many notes moved', /Transposed \d+ notes up 2 semitones/.test(s), s);
+s=await say('note: this is just a thought');
+ok('a note is discussion, not an edit', s.includes('Noted, music unchanged'), s);
+s=await say('transpose');
+ok('an unclear transpose asks for the interval', s.includes('Transpose by how much'), s);
+
+ok('no page errors',errs.length===0,errs.join('|'));
+console.log(results.join('\n'));
+await cov.stop(p);
+cov.write('commands');
+await b.close();if(server)server.kill();
+process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
+})().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});

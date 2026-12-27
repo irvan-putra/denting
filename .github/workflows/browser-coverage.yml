@@ -49,6 +49,12 @@ jobs:
       - name: score chords
         if: always()
         run: node tests/browser/score-chords.cjs http://127.0.0.1:8140
+      # The sentences a person types at any point, which no guided step covers: markers, a tempo at a
+      # beat, saving and inserting a fragment, keeping a prompt, a transpose, the library, and a note
+      # that is discussion rather than an edit.
+      - name: commands
+        if: always()
+        run: node tests/browser/commands.cjs http://127.0.0.1:8141
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -66,7 +72,8 @@ jobs:
             coverage-browser-player-timeline.json \
             coverage-browser-assistant-bridge.json \
             coverage-browser-fresh-aim.json \
-            coverage-browser-score-chords.json
+            coverage-browser-score-chords.json \
+            coverage-browser-commands.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
