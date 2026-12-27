@@ -3,24 +3,30 @@
 The gate at the end of `browser-coverage.yml` reads `coverage-browser-merged.json`, which is the
 union of the ranges every flow reached. A range counts as covered when any flow covered it.
 
-## The figure is only comparable within one browser
+## The figure is only comparable within one browser build and one driver build
 
-The ranges come from the browser's own coverage API, and **a different browser compiles the same
-source into a different number of ranges**. This is not a theory: at commit `4b76dad`, with the
-same twelve scripts and the same source, `saved-state` measured
+The ranges come from the browser's own coverage API, and **a different browser, or a different
+playwright driving it, compiles the same source into a different number of ranges**. Both matter,
+and the second one was mistaken for the first here. At commit `4b76dad`, with the same twelve
+scripts and the same source, `saved-state` measured
 
-- 1088 of 2560 ranges on Chrome 159.0.8154.58 (a development box),
-- 972 of 2394 ranges on Chrome 158.0.8127.88 (the CI runner).
+- 1088 of 2560 ranges driven by `playwright-core` 1.59.0-alpha-2026-02-20 - the copy bundled with an
+  editor, picked up because that clone had no `node_modules` - against Chrome 159.0.8154.58;
+- 972 of 2394 ranges driven by the lockfile's `playwright-core` 1.66.1, against the same Chrome
+  159.0.8154.58 on the same box;
+- 972 of 2394 ranges on the CI runner, whose Chrome was 158.0.8127.88.
 
-Ten of the eleven flows agreed to the range; that one flow's 166 missing ranges moved the merged
-figure from 633/792 to 629/789. Nothing about the code differed.
+So the 166-range difference first read as a browser difference was the driver: one Chrome, two
+playwright versions, two totals. The browser is a second axis - the runner's 158 is its own
+measurement - but it was not what moved this one.
 
-So:
+Therefore:
 
-- **Do not compare a figure from one browser against a figure from another.** A head measured on
-  Chrome 158 and a head measured on Chrome 159 are two different measurements, not a regression.
-- **Every run prints its browser.** The first step after the checkout runs `google-chrome --version`
-  and the value is in the job log; the artifact keeps the figures. Quote the two together.
+- **Do not compare a figure from one browser or driver against a figure from another.** A head
+  measured on one pair and a head measured on another are two measurements, not a regression.
+- **Every run prints both.** The job prints `"$CHROME_BIN" --version` and the resolved
+  `playwright-core` path and version, because a clone without `node_modules` silently measures with
+  whatever copy it finds. Quote the figures with both.
 - The same rule holds in the sibling repositories that run these flows, each of which prints its
   own browser: `daya`, `munyuk`, `simak`, `tengok`, `tindak` and `sanggup` drive the runner image's
   Chrome and print `google-chrome --version`, while `tangkai` installs its own Chromium through
