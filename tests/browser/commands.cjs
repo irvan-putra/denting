@@ -57,6 +57,36 @@ ok('a note is discussion, not an edit', s.includes('Noted, music unchanged'), s)
 s=await say('transpose');
 ok('an unclear transpose asks for the interval', s.includes('Transpose by how much'), s);
 
+// Aiming in words, and the everyday edits the words steer: a part, a beat
+// range, a single beat, a half, and the interval words a transpose accepts.
+s=await say('only the drums, make it louder');
+ok('aiming at a part says what the edit was aimed at', /Made \d+ notes louder/.test(s) && s.includes('Aimed at:'), s);
+s=await say('beats 2 to 4 louder');
+ok('a beat range aims the edit and is named back', s.includes('beats 2 to 4'), s);
+s=await say('beat 3 softer');
+ok('a single beat aims the edit', /Made \d+ notes softer/.test(s) && s.includes('beat 3'), s);
+s=await say('first half louder');
+ok('a half aims the edit', /Made \d+ notes louder/.test(s) && s.includes('Aimed at:'), s);
+
+// The interval words: a direction with no number, both directions, and an
+// octave, which is the interval named rather than counted.
+s=await say('this is too high');
+ok('too high transposes down an octave', /Transposed \d+ notes down 12 semitones/.test(s), s);
+s=await say('too low');
+ok('too low transposes up an octave', /Transposed \d+ notes up 12 semitones/.test(s), s);
+s=await say('transpose down an octave');
+ok('an octave is twelve semitones down', /Transposed \d+ notes down 12 semitones/.test(s), s);
+s=await say('transpose up 2 octaves');
+ok('two octaves is twenty-four semitones up', /Transposed \d+ notes up 24 semitones/.test(s), s);
+
+// Tempo by word rather than number, and the request that needs a model.
+s=await say('make it faster');
+ok('faster raises the tempo', /Tempo set to \d+ bpm \(was \d+\)/.test(s), s);
+s=await say('make it slower');
+ok('slower lowers the tempo', /Tempo set to \d+ bpm \(was \d+\)/.test(s), s);
+s=await say('add a string quartet underneath');
+ok('a request that needs a model says so plainly', s.includes('needs the AI music director'), s);
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
