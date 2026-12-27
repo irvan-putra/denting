@@ -114,6 +114,12 @@ jobs:
       - name: edges flow
         if: always()
         run: node tests/browser/edges-flow.cjs http://127.0.0.1:8147
+      # The transport: the playhead moving while it plays, stopping twice, a
+      # seek that starts playback from there, a seek to the end that starts from
+      # the beginning, and declining the example's replace.
+      - name: playback flow
+        if: always()
+        run: node tests/browser/playback-flow.cjs http://127.0.0.1:8148
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -138,7 +144,8 @@ jobs:
             coverage-browser-handover-flow.json \
             coverage-browser-refusals-flow.json \
             coverage-browser-revisions-flow.json \
-            coverage-browser-edges-flow.json
+            coverage-browser-edges-flow.json \
+            coverage-browser-playback-flow.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
