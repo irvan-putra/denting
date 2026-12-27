@@ -49,6 +49,13 @@ jobs:
         run: |
           echo "CHROME_BIN=$CHROME_BIN"
           "$CHROME_BIN" --version
+      # The driver matters as much as the browser: the flows require playwright-core and launch
+      # Chrome through it, and a different driver launches with different defaults, which shows up
+      # as a different number of ranges for the same page. A box with no node_modules falls through
+      # to whatever copy is on its PATH or bundled with an editor, so print which one this run got.
+      - name: The driver the flows will use
+        run: |
+          node -e "const path=require.resolve('playwright-core');const pkg=require(require('node:path').join(path,'..','package.json'));console.log('playwright-core', pkg.version, path)"
       - name: guide flow
         if: always()
         run: node tests/browser/guide-flow.cjs http://127.0.0.1:8127 /tmp/guide
