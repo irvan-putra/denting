@@ -1,0 +1,64 @@
+// The page's memory of you: what it shows on a first visit, what it restores on
+// the next one, the revision list, the saved library, and the one failure a
+// person can actually see - the score picture that cannot be drawn.
+//
+// None of the other flows reloads the page or starts with state already in
+// localStorage, which is why these paths were unentered: they only exist for
+// the second visit.
+const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
+const {spawn}=require('child_process');
+const BASE=process.argv[2];
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let server=null;
+(async()=>{
+if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8142','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
+const p=await (await b.newContext({viewport:{width:1200,height:1000}})).newPage();
+await cov.start(p);
+const errs=[];p.on('pageerror',e=>errs.push(e.message));
+const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
+const text=async sel=>((await p.locator(sel).textContent())||'').trim();
+async function say(t){await p.locator('#request').fill(t);await p.locator('#send').click();await delay(300);return text('#status');}
+
+// A first visit: nothing kept, and it says so.
+await p.goto(BASE+'/?fresh=saved'+Date.now(),{waitUntil:'networkidle'});
+ok('a first visit says it is ready', (await text('#status')).includes('Ready'), await text('#status'));
+ok('a first visit starts with the seeded fragments in the library',
+   (await text('#libraryList')).includes('fragment'), await text('#libraryList'));
+ok('an empty revision list explains itself',
+   (await text('#revisions')).includes('Every change begins with your request'), await text('#revisions'));
+
+// Work, then keep something in the library so the next visit has one.
+await p.locator('#loadExample').click();
+await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded'),null,{timeout:20000});
+await say('louder');
+const revsBefore=await p.locator('#revisions button[data-rev]').count();
+ok('a change adds a revision to the list', revsBefore>0, revsBefore+' button(s)');
+await say('save this as keepme');
+ok('the library now lists the fragment', (await text('#libraryList')).includes('keepme'), await text('#libraryList'));
+
+// The score picture failing is a sentence a person can see, so it is driven:
+// the renderer is made to throw, then the page redraws.
+await p.evaluate(()=>{window.ABCJS={renderAbc(){throw new Error('cannot draw');}};});
+await say('softer');
+ok('a score that cannot be drawn says so',
+   (await text('#score')).includes('The score picture could not be drawn'), await text('#score'));
+
+// The second visit: the same origin, no fresh parameter, state already saved.
+await p.goto(BASE+'/',{waitUntil:'networkidle'});
+ok('a second visit says the piece from last time is still here',
+   (await text('#status')).includes('still here'), await text('#status'));
+const revCount=await p.locator('#revisions button[data-rev]').count();
+ok('the revisions came back too', revCount>0, revCount+' button(s)');
+await p.locator('#revisions button[data-rev]').first().click();
+await delay(400);
+ok('restoring a revision answers in the status line', (await text('#status')).length>0, await text('#status'));
+
+ok('no page errors',errs.length===0,errs.join('|'));
+console.log(results.join('\n'));
+await cov.stop(p);
+cov.write('saved-state');
+await b.close();if(server)server.kill();
+process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
+})().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});
