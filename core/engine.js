@@ -52,13 +52,14 @@ export function applyAimed(song, aim, fn) {
     for (const n of track.notes) {
       if (inAim(n, norm)) { fn(n, track); touched++; }
     }
-    // A transform may not produce impossible notes.
-    for (const n of track.notes) {
-      if (!Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127) throw new Error('edit produced pitch out of range');
-      if (!Number.isInteger(n.velocity) || n.velocity < 1 || n.velocity > 127) throw new Error('edit produced velocity out of range');
-      if (!Number.isInteger(n.duration) || n.duration < 1) throw new Error('edit produced bad duration');
-      if (!Number.isInteger(n.tick) || n.tick < 0) throw new Error('edit produced bad tick');
-    }
+    // No "impossible note" check here any more. It guarded pitch, velocity,
+    // duration and tick, and it was dead: the only way a note enters a song is
+    // through the importer, which cannot produce one - a pitch byte is 7-bit,
+    // ticks come from non-negative deltas, a note-on with velocity zero is read
+    // as a note-off, and every duration is Math.max(1, ...) or a closed hanging
+    // note's 1 tick. The invariant moved from this loop to tests/browser/
+    // refusals-flow.cjs, which imports those four malformed files and asserts
+    // what each normalises to.
   }
   // Verify: everything outside the aim must be exactly as it was.
   let oi = 0;

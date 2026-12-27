@@ -36,6 +36,13 @@ async function say(text){
   await delay(120);
   return status();
 }
+// The same wait, for a click that is not a sentence.
+async function answered(before,what){
+  try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,before,{timeout:8000});}
+  catch(e){throw new Error('the page did not answer '+what);}
+  await delay(120);
+  return status();
+}
 async function aim(from,to){
   await p.locator('#aimFrom').fill(from);
   await p.locator('#aimTo').fill(to);
@@ -88,6 +95,63 @@ ok('the second insert lands as well', /Inserted "twice" at beat 8 \(\d+ notes ad
 s=await say('transpose down 2');
 const moved=parseInt((s.match(/Transposed (\d+) notes/)||[0,'0'])[1],10);
 ok('both inserts added their notes to the piece', moved>87, s);
+
+// Files from other software are untrusted input, and the importer is what
+// makes them safe. These four are the cases the engine's old note guards
+// existed for: a note that ends where it starts, a note that never ends, a
+// note-on with velocity zero (which MIDI means as a note-off) and a note-off
+// that arrives before its note-on. Each assertion is on the note the import
+// actually produced, read back by exporting the piece and parsing it, because
+// "Imported" is a sentence and the sentence is the same whether or not the
+// importer clamped anything.
+const fs=require('fs');
+const path=require('path');
+const {pathToFileURL}=require('url');
+async function readSmfModule(){
+  return import(pathToFileURL(path.join(process.cwd(),'core','smf.js')).href);
+}
+async function importFixture(name){
+  const file=path.join(process.cwd(),'tests','fixtures',name+'.mid');
+  if(!fs.existsSync(file)) throw new Error('the fixture '+file+' is missing');
+  const before=await status();
+  await p.locator('#import').setInputFiles(file);
+  return answered(before,'the import of '+name);
+}
+async function exportedNotes(){
+  const [dl]=await Promise.all([p.waitForEvent('download',{timeout:10000}),p.locator('#export').click()]);
+  const file=await dl.path();
+  if(!file) throw new Error('the export had no file');
+  const {readSmf}=await readSmfModule();
+  const song=readSmf(new Uint8Array(fs.readFileSync(file)));
+  return song.tracks.flatMap(t=>t.notes.map(n=>({track:t.name,pitch:n.pitch,velocity:n.velocity,duration:n.duration,tick:n.tick})));
+}
+
+s=await importFixture('zero-length-note');
+ok('a note that ends where it starts is imported, not refused', /Imported .*: 1 parts/.test(s), s);
+let notes=await exportedNotes();
+ok('the note that ended where it started has a one-tick duration',
+   notes.length===1&&notes[0].duration===1&&notes[0].pitch===60&&notes[0].tick===0, JSON.stringify(notes));
+s=await say('transpose up 2');
+ok('the note it produced is a real note the engine accepts', /Transposed 1 note up 2 semitones/.test(s), s);
+
+s=await importFixture('unterminated-note');
+ok('a note that never ends is imported', /Imported .*: 1 parts/.test(s), s);
+notes=await exportedNotes();
+ok('the note that never ended was closed with a one-tick duration',
+   notes.length===1&&notes[0].duration===1&&notes[0].tick===0, JSON.stringify(notes));
+
+s=await importFixture('zero-velocity');
+ok('a note-on with velocity zero arrives as no part at all', /Imported .*: 0 parts/.test(s), s);
+let beforeExport=await status();
+await p.locator('#export').click();
+s=await answered(beforeExport,'the export of a piece with no notes');
+ok('a piece with no notes has nothing to export', s.includes('Nothing to export yet.'), s);
+
+s=await importFixture('note-off-before-on');
+ok('a note-off with nothing open is imported', /Imported .*: 1 parts/.test(s), s);
+notes=await exportedNotes();
+ok('the stray note-off was ignored and the real note kept its own tick',
+   notes.length===1&&notes[0].tick===96&&notes[0].duration===1, JSON.stringify(notes));
 
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
