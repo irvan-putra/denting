@@ -1,0 +1,129 @@
+// The manual assistant bridge: a brief out, a plan back in.
+//
+// No model is built in. The person copies a brief of the piece, pastes it to
+// an assistant they already use, and brings the plan JSON back. This drives
+// that whole route in the page's own controls - the brief, a plan that is not
+// JSON, a plan that says "none", an op that does not exist, a part that does
+// not exist, a field of the wrong type, and then plans that apply - and it
+// asserts on what the page says it would do, so a plan that stops being
+// checked or applied fails here rather than quietly covering less.
+const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return require('/usr/share/code/resources/app/node_modules/playwright-core');}}})();
+const cov=require('./coverage.cjs');
+const {spawn}=require('child_process');
+const BASE=process.argv[2];
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let server=null;
+(async()=>{
+if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8143','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
+const p=await (await b.newContext({viewport:{width:1200,height:1000}})).newPage();
+await cov.start(p);
+const errs=[];p.on('pageerror',e=>errs.push(e.message));
+const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
+
+const status=async()=>((await p.locator('#status').textContent())||'');
+// Each answer is read only once the page says something different than it did
+// before, so a read that lands early throws instead of asserting on the last
+// sentence.
+async function answered(before,what){
+  try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,before,{timeout:8000});}
+  catch(e){throw new Error('the page did not answer '+what);}
+  await delay(120);
+  return status();
+}
+async function pastePlan(text){
+  const before=await status();
+  await p.locator('#planInput').fill(text);
+  await p.locator('#checkPlan').click();
+  return answered(before,'the plan '+text);
+}
+async function applyPending(){
+  const disabled=await p.locator('#applyPlanBtn').isDisabled();
+  if(disabled) throw new Error('Apply plan was disabled: there was no checked plan to apply');
+  const before=await status();
+  await p.locator('#applyPlanBtn').click();
+  return answered(before,'Apply plan');
+}
+
+await p.goto(BASE+'/?fresh=plan'+Date.now(),{waitUntil:'networkidle'});
+await p.locator('#loadExample').click();
+await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded'),null,{timeout:20000});
+
+// The brief: it refuses to be asked with no request, and carries the request
+// and the schema when there is one.
+await p.locator('#request').fill('');
+let beforeAsk=await status();
+await p.locator('#askAssistant').click();
+let s=await answered(beforeAsk,'the brief with no request');
+ok('the brief asks for a request before it is copied', s.includes('Type your request first'), s);
+
+await p.locator('#request').fill('make the whole piece faster');
+beforeAsk=await status();
+await p.locator('#askAssistant').click();
+s=await answered(beforeAsk,'the brief for the request');
+ok('the brief is produced for the request', s.includes('Brief copied')||s.includes('Clipboard was blocked'), s);
+const brief=await p.locator('#briefOut').inputValue();
+ok('the brief names the request and the schema', brief.includes('My request: make the whole piece faster')&&brief.includes('Reply with ONE JSON object only'), brief.slice(0,120));
+ok('the brief lists the parts of the piece', /- parts: /.test(brief), brief.slice(0,200));
+
+// A plan that is not JSON, one that says none, and one whose op does not exist.
+s=await pastePlan('the assistant said no');
+ok('a plan that is not JSON is refused', s.includes('not JSON denting can read'), s);
+s=await pastePlan('{"op":"none"}');
+ok('a plan that says none changes nothing and says so', s.includes('The plan says "none"'), s);
+s=await pastePlan('{"op":"explode","track":"all"}');
+ok('an op that does not exist is named back', s.includes('Unknown op "explode"'), s);
+s=await pastePlan('[1,2,3]');
+ok('a plan that is not an object is refused', s.includes('not a JSON object'), s);
+
+// The fields each op needs, checked before anything is applied.
+s=await pastePlan('{"op":"transpose","amount":0}');
+ok('a transpose with no amount is refused', s.includes('transpose needs "amount"'), s);
+s=await pastePlan('{"op":"transpose","amount":2,"track":"tuba"}');
+ok('a part that does not exist is named with the parts that do', s.includes('No part named "tuba"')&&s.includes('Parts here:'), s);
+s=await pastePlan('{"op":"louder","fromBeat":"soon"}');
+ok('a beat that is not a number is refused', s.includes('fromBeat must be a number'), s);
+s=await pastePlan('{"op":"tempo","bpm":500}');
+ok('a tempo out of range is refused', s.includes('tempo needs "bpm"'), s);
+
+// A plan that checks, in JSON wrapped in the assistant's chatter, and then
+// applies. The preview has to name the edit before Apply is even enabled.
+s=await pastePlan('Sure, here is the plan: {"op":"faster"} Hope that helps.');
+ok('a plan inside the assistant\'s words is read', s.includes('Plan checked'), s);
+const preview=await p.locator('#planPreview').textContent();
+ok('the preview says what the plan would do', /Plan checked\. It would: Tempo set to \d+ bpm/.test(preview), preview);
+s=await applyPending();
+ok('applying the plan does what the preview said', /Tempo set to \d+ bpm \(was \d+\)/.test(s), s);
+const logged=await p.locator('#log').textContent();
+ok('the applied plan is in the log as a request', logged.includes('assistant plan')&&logged.includes('Tempo set to'), logged.slice(0,120));
+
+// The other ops, each applied, aimed where the plan says.
+s=await pastePlan('{"op":"louder"}');
+ok('a louder plan checks', s.includes('Plan checked'), s);
+s=await applyPending();
+ok('a louder plan makes notes louder', /Made \d+ notes louder/.test(s), s);
+s=await pastePlan('{"op":"softer","fromBeat":0,"toBeat":4}');
+ok('a softer plan over a beat range names the range', s.includes('Plan checked'), s);
+s=await applyPending();
+ok('a softer plan makes notes softer and says where', /Made \d+ notes softer/.test(s)&&s.includes('beats 0 to 4'), s);
+s=await pastePlan('{"op":"slower"}');
+ok('a slower plan checks', s.includes('Plan checked'), s);
+s=await applyPending();
+ok('a slower plan lowers the tempo', /Tempo set to \d+ bpm/.test(s), s);
+s=await pastePlan('{"op":"transpose","amount":3,"track":"all"}');
+ok('a transpose plan checks', s.includes('Plan checked'), s);
+s=await applyPending();
+ok('a transpose plan moves notes three semitones up', /Transposed \d+ notes up 3 semitones/.test(s), s);
+
+// A plan typed after a checked one is a new plan, so Apply goes back to off.
+await p.locator('#planInput').fill('{"op":"faster"}');
+await delay(150);
+ok('editing the plan turns Apply off again', await p.locator('#applyPlanBtn').isDisabled());
+
+ok('no page errors',errs.length===0,errs.join('|'));
+console.log(results.join('\n'));
+await cov.stop(p);
+cov.write('plan-flow');
+await b.close();if(server)server.kill();
+process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
+})().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});

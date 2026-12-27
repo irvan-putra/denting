@@ -60,6 +60,12 @@ jobs:
       - name: saved state
         if: always()
         run: node tests/browser/saved-state.cjs http://127.0.0.1:8142
+      # The manual assistant bridge: the brief out, and the plan back in - not
+      # JSON, "none", an op that does not exist, a part that does not exist, a
+      # field of the wrong type, and the plans that check and then apply.
+      - name: plan flow
+        if: always()
+        run: node tests/browser/plan-flow.cjs http://127.0.0.1:8143
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -79,7 +85,8 @@ jobs:
             coverage-browser-fresh-aim.json \
             coverage-browser-score-chords.json \
             coverage-browser-commands.json \
-            coverage-browser-saved-state.json
+            coverage-browser-saved-state.json \
+            coverage-browser-plan-flow.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
