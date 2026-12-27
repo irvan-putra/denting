@@ -14,7 +14,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 let server=null;
 (async()=>{
 if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8141','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
+const b=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
 const p=await (await b.newContext({viewport:{width:1200,height:1000}})).newPage();
 await cov.start(p);
 const errs=[];p.on('pageerror',e=>errs.push(e.message));

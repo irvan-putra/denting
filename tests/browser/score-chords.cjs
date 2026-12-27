@@ -16,7 +16,7 @@ let server = null;
     server = spawn('python3', ['-m', 'http.server', '8140', '--bind', '127.0.0.1'], {cwd: process.env.HOME + '/denting', stdio: 'ignore'});
     await delay(900);
   }
-  const b = await chromium.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: true});
+  const b = await chromium.launch({executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: true});
   const p = await (await b.newContext({viewport: {width: 900, height: 1200}})).newPage();
 await cov.start(p);
   const errs = []; p.on('pageerror', e => errs.push(e.message));

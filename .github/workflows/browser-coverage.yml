@@ -6,8 +6,10 @@ name: browser coverage
 # terminal.
 #
 # The flows serve ~/denting, which is where their own python3 http.server points, so the checkout
-# is linked to that path. They also launch /usr/bin/google-chrome directly, which the runner image
-# provides.
+# is linked to that path. They launch the browser named in CHROME_BIN, or /usr/bin/google-chrome
+# when it is not set, and this job installs one named Chrome and exports it: a different Chrome
+# build compiles the same source into a different number of ranges, so a figure measured on
+# whatever the runner image ships is a figure that can move without anyone changing code.
 
 on:
   push:
@@ -31,12 +33,22 @@ jobs:
       - run: npm ci
       - name: Point the flows at the checkout
         run: ln -s "$GITHUB_WORKSPACE" "$HOME/denting"
-      # The flows launch /usr/bin/google-chrome, and a different Chrome build compiles the same
-      # source into a different number of ranges: saved-state measured 2560 ranges on one box and
-      # 2394 on the runner, same twelve scripts, which moved the merged figure by three. Print the
-      # version every run so a figure can be attributed to the browser that produced it.
+      # One Chrome, named here, for every flow in this job. 159.0.8154.58 is the build the figures
+      # in this branch's commit bodies were measured on; pinning it means the same source compiles
+      # into the same ranges on the runner as on the box that measured them. Bump this in its own
+      # change, and label the figures measured before it rather than comparing across it.
+      - name: Install the pinned Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: 159.0.8154.58
+      - name: Point every flow at it
+        run: |
+          echo "CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
       - name: The browser the flows will drive
-        run: google-chrome --version
+        run: |
+          echo "CHROME_BIN=$CHROME_BIN"
+          "$CHROME_BIN" --version
       - name: guide flow
         if: always()
         run: node tests/browser/guide-flow.cjs http://127.0.0.1:8127 /tmp/guide

@@ -9,7 +9,7 @@ let server=null;
 const TARGETS=['#guideBtn','#purpose','#loadExample','#play','#request','#aimFrom','#checks','#askAssistant','#export','#revisions'];
 (async()=>{
 if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8128','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
-const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox'],headless:true});
+const b=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox'],headless:true});
 const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
 for(const vp of [{width:1200,height:1000,name:'desktop'},{width:390,height:844,name:'mobile'}]){
   const p=await (await b.newContext({viewport:vp})).newPage();
