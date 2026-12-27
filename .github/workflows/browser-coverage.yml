@@ -125,6 +125,11 @@ jobs:
       - name: library flow
         if: always()
         run: node tests/browser/library-flow.cjs http://127.0.0.1:8149
+      # The one place the page depends on a permission it does not control: the
+      # clipboard refusing, and the brief still reaching the person in the box.
+      - name: clipboard flow
+        if: always()
+        run: node tests/browser/clipboard-flow.cjs http://127.0.0.1:8150
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -151,7 +156,8 @@ jobs:
             coverage-browser-revisions-flow.json \
             coverage-browser-edges-flow.json \
             coverage-browser-playback-flow.json \
-            coverage-browser-library-flow.json
+            coverage-browser-library-flow.json \
+            coverage-browser-clipboard-flow.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
