@@ -72,6 +72,13 @@ jobs:
       - name: handover flow
         if: always()
         run: node tests/browser/handover-flow.cjs http://127.0.0.1:8144
+      # The refusals: an aim that ends before it starts, an aim over a stretch
+      # with nothing in it, a fragment that was never saved, a tempo no piece
+      # could have, an interval the engine will not take - and the music left
+      # where it was each time.
+      - name: refusals flow
+        if: always()
+        run: node tests/browser/refusals-flow.cjs http://127.0.0.1:8145
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -93,7 +100,8 @@ jobs:
             coverage-browser-commands.json \
             coverage-browser-saved-state.json \
             coverage-browser-plan-flow.json \
-            coverage-browser-handover-flow.json
+            coverage-browser-handover-flow.json \
+            coverage-browser-refusals-flow.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
