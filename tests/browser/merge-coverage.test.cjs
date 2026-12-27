@@ -1,0 +1,82 @@
+// The merge has one job that is easy to get wrong: six flows cover six sets of
+// lines, and the figure has to be the union of them. A merge that took a
+// maximum per range would report the same shape of number and answer a
+// different question, so the tests below fail if it is ever written that way.
+'use strict';
+
+const assert = require('node:assert');
+const { mergeReports, isVendor } = require('./merge-coverage.cjs');
+
+function report(entries) {
+  return { files: entries };
+}
+
+function ranges(pairs) {
+  return pairs.map(([startOffset, endOffset, count]) => ({ startOffset, endOffset, count }));
+}
+
+let checks = 0;
+function check(name, fn) {
+  fn();
+  checks += 1;
+  console.log(`PASS ${name}`);
+}
+
+// Two flows, different lines of the same file: the merged figure covers both.
+check('two flows covering different ranges of one file union to both', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 1, ranges: ranges([[0, 10, 1]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 1, ranges: ranges([[20, 30, 1]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files.length, 1);
+  assert.equal(merged.files[0].total, 2, 'both ranges are in the file');
+  assert.equal(
+    merged.files[0].covered,
+    2,
+    'a union covers both ranges; a maximum per range would report 1'
+  );
+});
+
+// A flow that entered the file but not a range must not overwrite a flow that
+// covered it: the maximum count per range is right, the maximum of the covered
+// totals would not be.
+check('an uncovered range in one flow does not hide a covered one in another', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 10, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 10, 0], [10, 20, 3]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].covered, 2);
+  assert.equal(merged.files[0].total, 2);
+});
+
+// A file only one flow loaded is still in the union, with its own figures.
+check('a file only one flow loaded is kept whole', () => {
+  const a = report([{ file: '/core/smf.js', covered: 2, total: 3, ranges: ranges([[0, 1, 1], [1, 2, 1], [2, 3, 0]]) }]);
+  const merged = mergeReports([a]);
+  assert.equal(merged.files.length, 1);
+  assert.equal(merged.files[0].covered, 2);
+  assert.equal(merged.files[0].total, 3);
+});
+
+// Vendor is a category, not a deletion: it is kept in the report and left out
+// of the gated figure.
+check('vendor code is reported beside the figure, not inside it', () => {
+  const a = report([
+    { file: '/web/app.js', covered: 1, total: 1, ranges: ranges([[0, 10, 1]]) },
+    { file: '/web/vendor/abcjs.js', covered: 1, total: 2, ranges: ranges([[0, 10, 1], [10, 20, 0]]) },
+  ]);
+  const merged = mergeReports([a]);
+  assert.equal(merged.files.length, 1, 'only our code is in the gated figure');
+  assert.equal(merged.files[0].file, '/web/app.js');
+  assert.equal(merged.vendor.length, 1, 'the vendor file is still reported');
+  assert.equal(merged.vendor[0].file, '/web/vendor/abcjs.js');
+  assert.ok(isVendor('/web/vendor/abcjs.js'));
+  assert.ok(!isVendor('/web/app.js'));
+});
+
+// A report that kept only counts cannot be merged, and must say so rather than
+// quietly merging the counts as if they were ranges.
+check('a report with counts only is refused, not merged', () => {
+  const countsOnly = report([{ file: '/web/app.js', covered: 1, total: 1 }]);
+  assert.throws(() => mergeReports([countsOnly]), /keeps counts only/);
+});
+
+console.log(`merge-coverage: ${checks} checks passed`);

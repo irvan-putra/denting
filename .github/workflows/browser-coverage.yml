@@ -49,17 +49,29 @@ jobs:
       - name: score chords
         if: always()
         run: node tests/browser/score-chords.cjs http://127.0.0.1:8140
-      - name: Gate the figures at every range covered
-        # Every flow's report, not just the last one: each flow writes its own file, and a flow
-        # that wrote none is a failure here rather than a flow nobody looked at.
+      - name: Test the merge itself
+        # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
+        # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
+        # merged as if counts were ranges.
+        run: node tests/browser/merge-coverage.test.cjs
+      - name: Merge the six flows into one figure
+        # Six journeys, six sets of lines: the figure worth gating is their union, which is why the
+        # reports keep every range rather than only the counts. Vendor code is kept out of the gated
+        # figure and reported beside it - a gate that demands every range of a minified third-party
+        # bundle is measuring the vendor's completeness, not ours.
         run: |
-          python3 tools/browser-coverage-gate.py \
+          node tests/browser/merge-coverage.cjs \
             coverage-browser-guide-flow.json \
             coverage-browser-guide-viewport.json \
             coverage-browser-player-timeline.json \
             coverage-browser-assistant-bridge.json \
             coverage-browser-fresh-aim.json \
             coverage-browser-score-chords.json
+      - name: Gate the merged figure at every range covered
+        # The merged report is the one number: a file with a range no journey reached is red here,
+        # and a flow that wrote no report is red in the merge step above rather than unnoticed.
+        run: |
+          python3 tools/browser-coverage-gate.py coverage-browser-merged.json
       - name: Keep the figures these runs measured
         if: always()
         uses: actions/upload-artifact@v4

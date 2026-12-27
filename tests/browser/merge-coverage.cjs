@@ -1,0 +1,106 @@
+// Merge the six flows' reports into one figure.
+//
+// Each flow drives one journey and covers the lines that journey touches. Six
+// reports that keep only counts cannot be added up or unioned - the most they
+// allow is a maximum - so the reports keep every range and this merges them by
+// path: a range covered by any flow counts as covered.
+//
+// Vendor code is kept out of the gated figure and reported beside it. A gate
+// that demands every range of a minified third-party bundle is measuring the
+// vendor's completeness, not ours; the split stays in the report so the number
+// does not vanish.
+//
+//   node tests/browser/merge-coverage.cjs coverage-browser-a.json ...
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+function isVendor(pathname) {
+  return pathname.indexOf('/vendor/') !== -1;
+}
+
+// Union of the ranges of one file across reports. A range keyed by its offsets
+// is covered if any report covered it; a merge that took a maximum count per
+// range would report the same totals but would be answering a different
+// question, so the count is kept as the maximum of the counts and the coverage
+// as the union of what was covered.
+function mergeFile(entries) {
+  const ranges = new Map();
+  for (const entry of entries) {
+    if (!Array.isArray(entry.ranges)) {
+      throw new Error(
+        `the report for ${entry.file || entry.url} keeps counts only; a merge needs the ranges`
+      );
+    }
+    for (const range of entry.ranges) {
+      const key = range.startOffset + '-' + range.endOffset;
+      ranges.set(key, Math.max(ranges.get(key) || 0, range.count));
+    }
+  }
+  let covered = 0;
+  for (const count of ranges.values()) if (count > 0) covered += 1;
+  return {
+    file: entries[0].file || entries[0].url,
+    covered,
+    total: ranges.size,
+    ranges: [...ranges.entries()].map(([key, count]) => {
+      const [startOffset, endOffset] = key.split('-').map(Number);
+      return { startOffset, endOffset, count };
+    }),
+  };
+}
+
+function mergeReports(reports) {
+  const byPath = new Map();
+  for (const report of reports) {
+    for (const entry of report.files || []) {
+      const raw = entry.file || entry.url;
+      if (!raw) throw new Error('a report entry names no file');
+      const pathname = raw.startsWith('http') ? new URL(raw).pathname : raw;
+      const list = byPath.get(pathname) || [];
+      list.push({ ...entry, file: pathname });
+      byPath.set(pathname, list);
+    }
+  }
+  const own = [];
+  const vendor = [];
+  for (const [pathname, entries] of byPath) {
+    const merged = mergeFile(entries);
+    if (isVendor(pathname)) vendor.push(merged);
+    else own.push(merged);
+  }
+  const sort = (a, b) => a.file.localeCompare(b.file);
+  return { files: own.sort(sort), vendor: vendor.sort(sort) };
+}
+
+function totalsOf(files) {
+  return files.reduce(
+    (acc, f) => ({ covered: acc.covered + f.covered, total: acc.total + f.total }),
+    { covered: 0, total: 0 }
+  );
+}
+
+function main(argv) {
+  if (argv.length === 0) {
+    console.error('merge-coverage: no reports named, so nothing was merged');
+    return 1;
+  }
+  const reports = argv.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+  const merged = mergeReports(reports);
+  const own = totalsOf(merged.files);
+  const vendor = totalsOf(merged.vendor);
+  const out = process.env.COVERAGE_OUT || path.join(__dirname, '..', '..', 'coverage-browser-merged.json');
+  fs.writeFileSync(out, JSON.stringify(merged, null, 1));
+  console.log(`merged ${argv.length} reports: our code ${own.covered}/${own.total} ranges`);
+  for (const f of merged.files) console.log(`  ${f.file} ${f.covered}/${f.total}`);
+  console.log(`vendor, reported separately and not gated: ${vendor.covered}/${vendor.total} ranges`);
+  for (const f of merged.vendor) console.log(`  ${f.file} ${f.covered}/${f.total}`);
+  return 0;
+}
+
+if (require.main === module) {
+  process.exit(main(process.argv.slice(2)));
+}
+
+module.exports = { mergeReports, mergeFile, isVendor, totalsOf };
