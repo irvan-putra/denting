@@ -56,15 +56,36 @@ check('a file only one flow loaded is kept whole', () => {
   assert.equal(merged.files[0].total, 3);
 });
 
-// Two compiles of one file draw their boundaries differently. A wide range one
-// flow never entered is covered when another flow entered a range inside it -
-// the false gap this merge used to report over the plan branches.
-check('a zero range another report entered at the same start is not a gap', () => {
-  const a = report([{ file: '/core/director.js', covered: 0, total: 1, ranges: ranges([[100, 300, 0]]) }]);
-  const b = report([{ file: '/core/director.js', covered: 1, total: 1, ranges: ranges([[100, 260, 4]]) }]);
+// Two compiles of one file draw their boundaries differently. A narrow range one
+// flow never entered is covered when another flow entered a range that starts at
+// the same offset and reaches past its end - the false gap this merge used to
+// report over the plan branches.
+check('a zero range inside a range another report entered at the same start is not a gap', () => {
+  const a = report([{ file: '/core/director.js', covered: 0, total: 1, ranges: ranges([[100, 200, 0]]) }]);
+  const b = report([{ file: '/core/director.js', covered: 1, total: 1, ranges: ranges([[100, 300, 4]]) }]);
   const merged = mergeReports([a, b]);
   assert.equal(merged.files[0].total, 2);
-  assert.equal(merged.files[0].covered, 2, 'the same code unit ran; only the end differs');
+  assert.equal(merged.files[0].covered, 2, 'every byte of the zero range was entered');
+});
+
+// The other direction, and the one that matters: a start in common says execution
+// began at that byte, not that it reached the end. On the plan branches one flow
+// entered 39 bytes of a 485-byte range; counting the whole range covered would
+// report a gap as covered, which is worse than reporting it at all.
+check('a zero range running past the entered end stays a gap', () => {
+  const a = report([{ file: '/core/director.js', covered: 0, total: 1, ranges: ranges([[3224, 3709, 0]]) }]);
+  const b = report([{ file: '/core/director.js', covered: 1, total: 1, ranges: ranges([[3224, 3263, 4]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].total, 2);
+  assert.equal(merged.files[0].covered, 1, 'only the entered range counts; the tail was never run');
+});
+
+// A zero range whose start no report entered is a gap whatever else the file has.
+check('a zero range at an unentered start stays a gap beside a covered range', () => {
+  const a = report([{ file: '/core/director.js', covered: 0, total: 1, ranges: ranges([[500, 600, 0]]) }]);
+  const b = report([{ file: '/core/director.js', covered: 1, total: 1, ranges: ranges([[100, 300, 4]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].covered, 1);
 });
 
 // And the opposite: a zero range nothing entered stays a gap.

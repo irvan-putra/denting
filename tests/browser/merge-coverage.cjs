@@ -42,13 +42,21 @@ function mergeFile(entries) {
   // report can end a range earlier than another and so call a wider range
   // uncovered while the narrower one was entered. A zero range therefore counts
   // as covered when another report entered a range that starts at the same
-  // offset. Matching whole spans or any overlap would be worse than useless - a
-  // file's root range is entered once and spans every byte, so an overlap rule
-  // marks every gap covered.
-  const enteredStarts = new Set();
+  // offset and ends at or beyond the zero range's end.
+  //
+  // The end condition is not decoration. A start alone says execution began at
+  // that byte, not that it reached the end of this range: on the plan branches
+  // one flow entered 39 bytes of a 485-byte range and the start-only rule called
+  // the whole range covered. That is the one direction that turns a real gap
+  // green, so it is refused. Matching whole spans or any overlap would be worse
+  // than useless in the other direction - a file's root range is entered once
+  // and spans every byte, so an overlap rule marks every gap covered.
+  const enteredEndByStart = new Map();
   for (const [key, count] of ranges) {
     if (count <= 0) continue;
-    enteredStarts.add(Number(key.split('-')[0]));
+    const [start, end] = key.split('-').map(Number);
+    const seen = enteredEndByStart.get(start);
+    if (seen === undefined || end > seen) enteredEndByStart.set(start, end);
   }
   let covered = 0;
   for (const [key, count] of ranges) {
@@ -56,7 +64,9 @@ function mergeFile(entries) {
       covered += 1;
       continue;
     }
-    if (enteredStarts.has(Number(key.split('-')[0]))) covered += 1;
+    const [start, end] = key.split('-').map(Number);
+    const enteredEnd = enteredEndByStart.get(start);
+    if (enteredEnd !== undefined && enteredEnd >= end) covered += 1;
   }
   return {
     file: entries[0].file || entries[0].url,
