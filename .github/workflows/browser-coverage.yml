@@ -31,6 +31,12 @@ jobs:
       - run: npm ci
       - name: Point the flows at the checkout
         run: ln -s "$GITHUB_WORKSPACE" "$HOME/denting"
+      # The flows launch /usr/bin/google-chrome, and a different Chrome build compiles the same
+      # source into a different number of ranges: saved-state measured 2560 ranges on one box and
+      # 2394 on the runner, same twelve scripts, which moved the merged figure by three. Print the
+      # version every run so a figure can be attributed to the browser that produced it.
+      - name: The browser the flows will drive
+        run: google-chrome --version
       - name: guide flow
         if: always()
         run: node tests/browser/guide-flow.cjs http://127.0.0.1:8127 /tmp/guide
