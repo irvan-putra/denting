@@ -95,22 +95,6 @@
       "routesTried": "Importing a file keeps and seeds the library, so the piece a person can reach always has one."
     },
     {
-      "file": "/web/app.js",
-      "startOffset": 12301,
-      "endOffset": 12306,
-      "why": "Loading the example takes the current piece's library over, tolerating a piece with none. The page's piece always has one: it is seeded at startup and an import keeps and seeds it.",
-      "callPath": "web/app.js:288 inside loadExample <- the #loadExample button at :281. Proof it runs when called: the same expression one handler over, web/app.js:305 in the import handler, runs on every import the flows drive.",
-      "routesTried": "Importing first and then loading the example: the import leaves a seeded library, so the tolerant branch is not taken."
-    },
-    {
-      "file": "/web/app.js",
-      "startOffset": 12353,
-      "endOffset": 12373,
-      "why": "The example seeds its own library only when the piece it replaces had none, and the page cannot reach that state: the piece is seeded at startup and an import seeds it when it is empty.",
-      "callPath": "web/app.js:289 inside loadExample <- the #loadExample button at :281. Proof it runs when called: the same call with the same argument shape runs in the import handler at :307 on every import into an empty page.",
-      "routesTried": "Importing a file into a fresh page and then loading the example, which is the closest route: the import seeds the library first, so the example finds one."
-    },
-    {
       "file": "/core/smf.js",
       "startOffset": 431,
       "endOffset": 474,
@@ -120,30 +104,30 @@
     },
     {
       "file": "/web/app.js",
-      "startOffset": 7603,
-      "endOffset": 7622,
+      "startOffset": 7689,
+      "endOffset": 7708,
       "why": "The log falls back to '(nothing done)' when a result carries neither an explanation nor a message. interpret's only such return is its empty-request guard, and the composer stops an empty request before interpret is called.",
-      "callPath": "web/app.js:179 (the log line) <- web/app.js:169 interpret. Proof it runs when called: every send writes this line, and tests/run.js:1118-1119 show the only result with neither field is the empty one.",
+      "callPath": "web/app.js:180 (the log line) <- web/app.js:170 interpret. Proof it runs when called: every send writes this line, and tests/run.js:1118-1119 show the only result with neither field is the empty one.",
       "routesTried": "Typing nothing, spaces and a newline: the composer trims and returns at :165, which is the limit already recorded above."
     },
     {
       "file": "/web/app.js",
       "ranges": [
         {
-          "startOffset": 874,
-          "endOffset": 899
+          "startOffset": 935,
+          "endOffset": 960
         },
         {
-          "startOffset": 17273,
-          "endOffset": 17317
+          "startOffset": 18664,
+          "endOffset": 18708
         },
         {
-          "startOffset": 17318,
-          "endOffset": 17371
+          "startOffset": 18709,
+          "endOffset": 18762
         }
       ],
       "why": "A top-level expression under the file root. The browser runs it on every load and V8 still leaves it at zero unless a top-level branch no pass takes is credited too, which is the shape already pinned in a test and in cetakan's README.",
-      "callPath": "web/app.js:16 (the piece is built from load() || seedLibrary(newSong())) and :420 (the greeting's two branches), both module scope. Proof it runs: both expressions run on every load - the greeting is the page's first status line, and the piece exists before the first render.",
+      "callPath": "web/app.js:17 (the piece is built from load() || seedLibrary(newSong())) and :450 (the greeting's two branches), both module scope. Proof it runs: both expressions run on every load - the greeting is the page's first status line, and the piece exists before the first render.",
       "routesTried": "Every flow loads the page, both branches of the greeting are taken across the flows (a fresh page and a page with a saved piece), and neither can be credited."
     },
     {
@@ -172,9 +156,9 @@
     }
   ],
   "counts": {
-    "rangesCreditedAsLimits": 22,
-    "ordinaryGaps": 2,
+    "rangesCreditedAsLimits": 20,
+    "ordinaryGaps": 1,
     "asOf": "the commit that carries this file",
-    "note": "The gate prints both numbers every run. The two ordinary gaps are the handoff zero average, which stays a gap by decision, and model.addTrack, which waits on whether the page takes ABC in."
+    "note": "The gate prints both numbers every run. The one ordinary gap is the handoff zero average, which stays a gap by decision; model.addTrack was the other and the page reaches it now that ABC comes in."
   }
 }
