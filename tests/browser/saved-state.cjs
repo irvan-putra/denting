@@ -90,6 +90,26 @@ await p.locator('#importBtn').click();
 const picked = await chooser;
 ok('the import button opens a file chooser', picked !== null, 'a file chooser opened');
 
+// A saved piece written before the meter, the tempo and the library existed:
+// the score still draws on the defaults, and the library says it is empty
+// rather than failing on the missing field.
+await p.evaluate(() => {
+  const rec = JSON.parse(localStorage.getItem('denting.song.v1'));
+  delete rec.state.libraryRefs;
+  rec.state.timeSignatures = [];
+  rec.state.tempoMap = [];
+  localStorage.setItem('denting.song.v1', JSON.stringify(rec));
+});
+await p.goto(BASE + '/', {waitUntil:'networkidle'});
+await cov.mark(p);
+ok('a saved piece with no meter and no tempo still comes back',
+   (await text('#status')).includes('still here'), await text('#status'));
+ok('and its score is drawn on the defaults',
+   (await text('#score')).length > 0 && !(await text('#score')).includes('could not be drawn'),
+   (await text('#score')).slice(0, 80));
+const libAfter = await say('library');
+ok('and the library says it is empty rather than failing', libAfter.includes('The library is empty'), libAfter);
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
