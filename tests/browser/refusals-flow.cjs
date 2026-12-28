@@ -161,6 +161,15 @@ notes=await exportedNotes();
 ok('the stray note-off was ignored and the real note kept its own tick',
    notes.length===1&&notes[0].tick===96&&notes[0].duration===1, JSON.stringify(notes));
 
+// A part with no name of its own: saving from it and inserting back has to
+// match the unnamed track rather than make a second one.
+s=await say('save this as lonely');
+ok('saving a fragment from an unnamed part says how many notes it kept',
+   /Saved \d+ notes? as fragment "lonely"/.test(s), s);
+s=await say('insert lonely at beat 8');
+ok('a fragment saved from an unnamed part inserts back into it',
+   /Inserted "lonely" at beat 8 \(\d+ notes added\)/.test(s), s);
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);

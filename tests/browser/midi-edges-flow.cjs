@@ -78,6 +78,21 @@ const drumsAfter=await answered(drumsBefore,'a transpose over a drum-only piece'
 ok('a transpose over a drum-only piece moves nothing and says the drums were left',
    /Transposed 0 notes up 1 semitone/.test(drumsAfter)&&drumsAfter.includes('Drums left as they are'), drumsAfter);
 
+// Saving a fragment out of a drum track and inserting it back: drum notes stay
+// drum notes, and the insert finds the drum track rather than making a melodic one.
+let drumsSay=await status();
+await p.locator('#request').fill('save this as drumloop');
+await p.locator('#send').click();
+drumsSay=await answered(drumsSay,'saving a fragment from the drum track');
+ok('a fragment saved from a drum track says how many notes it kept',
+   /Saved \d+ notes as fragment "drumloop"/.test(drumsSay), drumsSay);
+let drumsInsert=await status();
+await p.locator('#request').fill('insert drumloop at beat 4');
+await p.locator('#send').click();
+drumsInsert=await answered(drumsInsert,'inserting the drum fragment');
+ok('a drum fragment inserts into the drum track, not a melodic one',
+   /Inserted "drumloop" at beat 4 \(\d+ notes added\)/.test(drumsInsert), drumsInsert);
+
 ok('the handover names the drum track as General MIDI channel 10',
    notes.includes('Drums (General MIDI, channel 10)'), notes.slice(0,400));
 const roundTrip=await exportedSong();
