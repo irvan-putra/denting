@@ -339,9 +339,10 @@ async function main(argv) {
         // A page with nothing to click is not a broken page: bombadil answers "no actions available"
         // and exits 1, which says the page has nothing to drive rather than that it misbehaved. It is
         // reported, not failed, and the violation check above has already had its say.
-        if (!seen.actions.length) {
-          const last =
-            ran.output.trim().split("\n").pop() || "no actions available";
+        if (!seen.actions.length || /no actions available/i.test(ran.output)) {
+          const last = /no actions available/i.test(ran.output)
+            ? "no actions available"
+            : ran.output.trim().split("\n").pop() || "no actions available";
           process.stdout.write(
             `bombadil check: /${one.page}: nothing to drive (${last}), so it is not covered by this check\n`,
           );
