@@ -55,6 +55,37 @@ await p.locator('#revisions button[data-rev]').first().click();
 await delay(400);
 ok('restoring a revision answers in the status line', (await text('#status')).length>0, await text('#status'));
 
+// A saved piece that cannot be read is not fatal: the page starts a fresh
+// piece rather than failing to load.
+await p.evaluate(() => localStorage.setItem('denting.song.v1', '{not json'));
+await p.goto(BASE + '/', {waitUntil:'networkidle'});
+ok('a saved piece that cannot be read starts fresh instead of failing',
+   (await text('#status')).includes('Ready'), await text('#status'));
+
+// A saved piece with no revision list keeps the piece and says the list is
+// empty rather than failing on the missing field.
+await p.locator('#loadExample').click();
+await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded'),null,{timeout:20000});
+await say('louder');
+await p.evaluate(() => {
+  const raw = localStorage.getItem('denting.song.v1');
+  const kept = JSON.parse(raw);
+  delete kept.revisions;
+  localStorage.setItem('denting.song.v1', JSON.stringify(kept));
+});
+await p.goto(BASE + '/', {waitUntil:'networkidle'});
+ok('a saved piece with no revision list still comes back',
+   (await text('#status')).includes('still here'), await text('#status'));
+ok('and its revision list explains itself instead of failing',
+   (await text('#revisions')).includes('Every change begins with your request'), await text('#revisions'));
+
+// The import button opens the file chooser; the hidden input is what actually
+// takes the file, so a click that stopped opening the chooser would be silent.
+const chooser = p.waitForEvent('filechooser', {timeout:5000});
+await p.locator('#importBtn').click();
+const picked = await chooser;
+ok('the import button opens a file chooser', picked !== null, 'a file chooser opened');
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
