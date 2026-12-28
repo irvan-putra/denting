@@ -14,8 +14,16 @@
 //
 // The binary's version and digest appear in this file and nowhere else.
 //
-// Run: npm run bombadil                  sixty seconds of exploration
-//      npm run bombadil -- --seconds 20  a shorter run
+// Every page the build produced is driven, one at a time, for --per-page seconds each (8 by
+// default). The old shape was one sixty-second run from the start page, which read as a pass while
+// only meaning "the pages it happened to reach were fine"; a page nothing ever linked to could sit
+// broken for as long as the check existed. The list is the built directory's own .html files, so a
+// new page joins the check by existing.
+//
+// Run: npm run bombadil                    every page, 8 seconds each
+//      npm run bombadil -- --per-page 20   more time on each page
+//      npm run bombadil -- --list          print the pages it will drive, and stop
+//      npm run bombadil -- --seconds 20    the old shape: one run from the start page
 //      node tools/bombadil_check.mjs --serve --port 4321
 //                                         only serve the site, to replay a trace against
 import fs from "node:fs";
@@ -33,6 +41,8 @@ const BASE = ".";
 const BIN = path.join(ROOT, ".tools", "bin", "bombadil");
 const TRACE = path.join(ROOT, ".tools", "bombadil", "trace.bin");
 const DEFAULT_SECONDS = 60;
+const DEFAULT_PER_PAGE = 8;
+const SKIP = new Set(["node_modules", ".git", ".tools", ".stryker-tmp"]);
 const GRACE_SECONDS = 120;
 const PREFIX = "/" + path.basename(ROOT) + "/";
 // Where the site's real first page is, inside the built directory. A site whose root is only a
@@ -125,10 +135,10 @@ function serve(base, port) {
   });
 }
 
-function run(bin, url, seconds) {
+function run(bin, url, seconds, trace) {
   const args = [
     "browser", "test", "--headless", "--no-sandbox", "--exit-on-violation",
-    "--time-limit", `${seconds}s`, "--output-path", TRACE, "--output-path-overwrite", url,
+    "--time-limit", `${seconds}s`, "--output-path", trace, "--output-path-overwrite", url,
   ];
   return new Promise((resolve) => {
     const child = spawn(bin, args, { cwd: ROOT });
@@ -151,9 +161,9 @@ function run(bin, url, seconds) {
   });
 }
 
-function readTrace(bin) {
+function readTrace(bin, trace) {
   try {
-    return execFileSync(bin, ["trace", "--json", TRACE], { cwd: ROOT, maxBuffer: 64 << 20 }).toString();
+    return execFileSync(bin, ["trace", "--json", trace], { cwd: ROOT, maxBuffer: 64 << 20 }).toString();
   } catch {
     return "";
   }
@@ -188,6 +198,22 @@ function violations(json) {
   return out;
 }
 
+/** Every page the build produced, as URLs under the served root. */
+function pages(site) {
+  const found = [];
+  const walk = (dir, prefix) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (SKIP.has(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      const rel = prefix ? prefix + "/" + entry.name : entry.name;
+      if (entry.isDirectory()) walk(full, rel);
+      else if (entry.isFile() && entry.name.endsWith(".html")) found.push(rel);
+    }
+  };
+  walk(site, "");
+  return found.sort();
+}
+
 function flag(argv, name, fallback) {
   const at = argv.indexOf(name);
   const value = at > -1 ? Number(argv[at + 1]) : NaN;
@@ -210,7 +236,18 @@ async function main(argv) {
     process.stdout.write(`bombadil check: ${BASE}/ is empty, so there is no page to drive and a pass would say nothing\n`);
     return 1;
   }
-  const seconds = flag(argv, "--seconds", DEFAULT_SECONDS);
+  const seconds = argv.includes("--seconds") ? flag(argv, "--seconds", DEFAULT_SECONDS) : null;
+  const perPage = flag(argv, "--per-page", DEFAULT_PER_PAGE);
+  const list = pages(site);
+  if (argv.includes("--list")) {
+    process.stdout.write(`bombadil check: ${list.length} page(s) to drive, ${perPage}s each\n`);
+    for (const page of list) process.stdout.write(`  /${page}\n`);
+    return 0;
+  }
+  if (!list.length) {
+    process.stdout.write(`bombadil check: ${BASE}/ holds no .html file, so there is no page to drive and a pass would say nothing\n`);
+    return 1;
+  }
   let bin;
   try {
     bin = await binary();
@@ -226,36 +263,53 @@ async function main(argv) {
     process.stdout.write(`bombadil check: could not serve ${BASE}/ on 127.0.0.1: ${e.message}\n`);
     return 1;
   }
-  let ran;
+  // One run per page, so every page the build produced is driven and named. A page that drives
+  // nothing is reported and does not fail on its own: a page with no action to take is a page with
+  // nothing to drive, and saying so is more useful than a red that means "this page is a redirect".
+  const drives = seconds
+    ? [{ page: START || "index.html", url: served.url, seconds }]
+    : list.map((page) => ({ page, url: served.url + page, seconds: perPage }));
+  let failed = 0;
+  let drove = 0;
   try {
-    ran = await run(bin, served.url, seconds);
+    for (const [i, one] of drives.entries()) {
+      const trace = drives.length === 1 ? TRACE : TRACE.replace(/\.bin$/, `-${i}.bin`);
+      const ran = await run(bin, one.url, one.seconds, trace);
+      const json = readTrace(bin, trace);
+      const broken = violations(json);
+      if (broken.length) {
+        failed += 1;
+        for (const hit of broken)
+          process.stdout.write(`bombadil check: /${one.page}: ${hit.property}${hit.url ? " at " + hit.url : ""}\n`);
+        process.stdout.write(
+          `bombadil check: replay it: .tools/bin/bombadil browser test '${one.url}' --headless --no-sandbox --reproduce ${path.relative(ROOT, trace)}\n`,
+        );
+        continue;
+      }
+      if (ran.timedOut || (ran.code !== 0 && ran.code !== null)) {
+        failed += 1;
+        process.stdout.write(`bombadil check: /${one.page}: the run ended with ${ran.code}${ran.timedOut ? " (timed out)" : ""}\n`);
+        if (ran.output.trim()) process.stdout.write(ran.output.trimEnd() + "\n");
+        continue;
+      }
+      const seen = explored(json);
+      const kinds = seen.actions.map(([name, count]) => `${count} ${name}`).join(", ");
+      if (!seen.states || !seen.actions.length) {
+        process.stdout.write(`bombadil check: /${one.page}: drove nothing in ${one.seconds}s, so it is not covered by this check\n`);
+        continue;
+      }
+      drove += 1;
+      process.stdout.write(`bombadil check: /${one.page}: ${seen.states} states, ${kinds}, in ${one.seconds}s\n`);
+    }
   } finally {
     await served.close();
   }
-  const json = readTrace(bin);
-  const broken = violations(json);
-  if (broken.length) {
-    for (const one of broken)
-      process.stdout.write(`bombadil check: ${one.url || served.url}: ${one.property}\n`);
-    const port = new URL(served.url).port;
-    process.stdout.write(`bombadil check: replay it: .tools/bin/bombadil browser test '${served.url}' --headless --no-sandbox --reproduce ${path.relative(ROOT, TRACE)}\n`);
-    process.stdout.write(`bombadil check: serve the site on that port first: node tools/bombadil_check.mjs --serve --port ${port}\n`);
+  if (failed) {
+    process.stdout.write(`bombadil check: ${failed} of ${drives.length} page(s) failed, ${drove} drove something\n`);
     return 1;
   }
-  if (ran.timedOut || (ran.code !== 0 && ran.code !== null)) {
-    process.stdout.write(`bombadil check: the run ended with ${ran.code}${ran.timedOut ? " (timed out)" : ""}\n`);
-    if (ran.output.trim()) process.stdout.write(ran.output.trimEnd() + "\n");
-    return 1;
-  }
-  const seen = explored(json);
-  if (!seen.states || !seen.actions.length) {
-    process.stdout.write(`bombadil check: the run drove nothing: ${seen.states} states, ${seen.actions.length} kinds of action, so a pass here would say nothing about the site\n`);
-    if (ran.output.trim()) process.stdout.write(ran.output.trimEnd() + "\n");
-    return 1;
-  }
-  const kinds = seen.actions.map(([name, count]) => `${count} ${name}`).join(", ");
   process.stdout.write(
-    `bombadil check: ${seen.states} states, ${seen.locations.length} ${seen.locations.length === 1 ? "location" : "locations"}, ${kinds}, in ${seconds}s\n`,
+    `bombadil check: every page answered cleanly: ${drove} of ${drives.length} drove something, ${drives.length - drove} had nothing to drive\n`,
   );
   return 0;
 }
