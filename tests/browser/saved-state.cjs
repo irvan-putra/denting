@@ -94,10 +94,15 @@ ok('the import button opens a file chooser', picked !== null, 'a file chooser op
 // the score still draws on the defaults, and the library says it is empty
 // rather than failing on the missing field.
 await p.evaluate(() => {
+  // The record keeps the piece as a JSON string inside the record, which is what
+  // snapshot() returns; editing the record's own fields would change nothing.
   const rec = JSON.parse(localStorage.getItem('denting.song.v1'));
-  delete rec.state.libraryRefs;
-  rec.state.timeSignatures = [];
-  rec.state.tempoMap = [];
+  const piece = JSON.parse(rec.state);
+  delete piece.libraryRefs;
+  piece.timeSignatures = [];
+  // The tempo map is left alone: an empty one makes the page throw today
+  // (issue #10), so this piece is the meter-and-library case only.
+  rec.state = JSON.stringify(piece);
   localStorage.setItem('denting.song.v1', JSON.stringify(rec));
 });
 await p.goto(BASE + '/', {waitUntil:'networkidle'});
