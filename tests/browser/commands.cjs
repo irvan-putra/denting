@@ -124,6 +124,44 @@ ok('slower lowers the tempo', /Tempo set to \d+ bpm \(was \d+\)/.test(s), s);
 s=await say('add a string quartet underneath');
 ok('a request that needs a model says so plainly', s.includes('needs the AI music director'), s);
 
+// The request box's own edges: a send with nothing typed does nothing at all,
+// the keyboard sends as the button does, and asking to check a plan that was
+// never pasted is answered rather than silently ignored.
+const statusBeforeEmpty=(await p.locator('#status').textContent())||'';
+const turnsBefore=await p.locator('#log .turn').count();
+await p.locator('#request').fill('');
+await p.locator('#send').click();
+await delay(400);
+ok('a send with nothing typed answers nothing and changes nothing',
+   ((await p.locator('#status').textContent())||'')===statusBeforeEmpty &&
+   (await p.locator('#log .turn').count())===turnsBefore,
+   (await p.locator('#status').textContent())||'');
+
+await p.locator('#request').fill('mark beat 12: from the keyboard');
+await p.locator('#request').press('Enter');
+try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,statusBeforeEmpty,{timeout:8000});}
+catch(e){throw new Error('Enter did not send the request');}
+await delay(120);
+s=(await p.locator('#status').textContent())||'';
+ok('Enter in the request box sends it, as the button does', s.includes('Marked "from the keyboard" at beat 12'), s);
+
+const beforeCheck=(await p.locator('#status').textContent())||'';
+await p.locator('#planInput').fill('');
+await p.locator('#checkPlan').click();
+try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,beforeCheck,{timeout:8000});}
+catch(e){throw new Error('checking an empty plan was not answered');}
+await delay(120);
+s=(await p.locator('#status').textContent())||'';
+ok('checking a plan that was never pasted asks for it', s.includes('Paste a plan first'), s);
+
+// A file input that fires with no file is not an import.
+const beforeImport=(await p.locator('#status').textContent())||'';
+await p.locator('#import').evaluate(el=>el.dispatchEvent(new Event('change')));
+await delay(400);
+ok('a file input with no file changes nothing',
+   ((await p.locator('#status').textContent())||'')===beforeImport,
+   (await p.locator('#status').textContent())||'');
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
