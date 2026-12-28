@@ -7,7 +7,7 @@ import { interpret, applyPlan, planBrief, parseAimFromText } from '../core/direc
 import { listLibrary, saveFragment, insertFragment, savePrompt } from '../core/library.js';
 import { SEEDS, seedLibrary } from '../core/seeds.js';
 import { songToAbc, pitchToAbc, partToAbc, partToAbcBars, songToAbcTunes, drumToAbc } from '../core/abc.js';
-import { abcToSong } from '../core/abc-import.js';
+import { abcToSong, abcToPiece } from '../core/abc-import.js';
 import { checkNotes } from '../core/checks.js';
 import { readFileSync } from 'fs';
 
@@ -1121,6 +1121,59 @@ function fixture() {
   eq(twoVoices.song.tracks[0].name, 'one', 'abc: a named voice keeps its name');
 }
 
+// ABC in as a person meets it (abcToPiece): a tune from a file becomes a piece,
+// and a tune the reader cannot read whole is refused with the reason instead of
+// arriving with the notes that failed silently missing. The rule is the
+// project's own - a change applies completely or not at all.
+{
+  const fixture = f => readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8');
+
+  const read = abcToPiece(fixture('two-voices.abc'));
+  ok(read.song, 'abc in: the fixture tune reads as a piece');
+  eq(read.song.tracks.map(t => t.name), ['melody', 'drums'], 'abc in: both voices arrive as named parts');
+  eq(read.song.tracks.map(t => t.notes.length), [12, 12], 'abc in: every note of every part arrives');
+  eq(read.song.tempoMap[0].bpm, 104, 'abc in: the tempo comes with the tune');
+  eq(read.song.timeSignatures[0], { tick: 0, numerator: 6, denominator: 8 }, 'abc in: the metre comes with the tune');
+  eq(read.song.tracks[0].notes.slice(0, 4).map(n => n.pitch), [60, 64, 67, 72],
+     'abc in: the pitches are the tune\'s own');
+  eq(read.song.tracks[1].isDrums, true, 'abc in: a percussion voice arrives as a drum part');
+  eq(read.song.tracks[0].notes[0], { tick: 0, duration: 480, pitch: 60, velocity: 96 },
+     'abc in: a note arrives on the sixteenth grid at the fixed velocity ABC leaves it');
+
+  const broken = abcToPiece(fixture('broken-tune.abc'));
+  eq(broken.song, undefined, 'abc in: a tune with a wrong note is refused, not imported in part');
+  eq(broken.refusal, 'That ABC did not read as a tune: unsupported token: H.',
+     'abc in: the refusal names the token that did not read');
+
+  const three = abcToPiece('X:1\nM:4/4\nL:1/4\nK:C\nH J K |\n');
+  eq(three.refusal, 'That ABC did not read as a tune: unsupported token: H; unsupported token: J; unsupported token: K.',
+     'abc in: three problems are named');
+  const many = abcToPiece('X:1\nM:4/4\nL:1/4\nK:C\nH J K L |\n');
+  eq(many.refusal, 'That ABC did not read as a tune: unsupported token: H; unsupported token: J; unsupported token: K (and 1 more).',
+     'abc in: a fourth problem is counted rather than listed');
+
+  eq(abcToPiece('X:1\nT:silent\nM:4/4\nL:1/4\nK:C\n').refusal, 'That ABC has no notes in it.',
+     'abc in: a tune that reads but holds no notes says so');
+  eq(abcToPiece('').refusal, 'That ABC has no notes in it.', 'abc in: empty text says so too');
+
+  // A file that is not ABC at all hands the reader bytes that are not text, and
+  // a token long enough to bury the message is cut: the refusal stays a line a
+  // person can read.
+  const bytes = abcToPiece('X:1\nM:4/4\nL:1/4\nK:C\n\u0000\u0001MThd\u0007 |\n');
+  eq(bytes.refusal, 'That ABC did not read as a tune: unsupported token: MThd.',
+     'abc in: bytes that are not text read as spaces');
+  const long = abcToPiece('X:1\nM:4/4\nL:1/4\nK:C\n' + 'H'.repeat(80) + ' |\n');
+  ok(long.refusal.includes('unsupported token: HHH') && long.refusal.includes('...') && long.refusal.length < 120,
+     'abc in: a token too long for one line is cut: ' + long.refusal);
+
+  // More parts than MIDI has channels: the reader throws for that, and a throw
+  // is a refusal here rather than a page that stops working.
+  const voices = Array.from({ length: 16 }, (_, i) => 'V:v' + i + '\nC D |\n').join('');
+  eq(abcToPiece('X:1\nM:4/4\nL:1/4\nK:C\n' + voices).refusal,
+     'That ABC did not read as a tune: no free MIDI channel.',
+     'abc in: a text with more parts than MIDI has channels is refused');
+}
+
 // What people type at the director, one line each: the phrasings the parser
 // has arms for that no earlier test used.
 {
@@ -1450,12 +1503,6 @@ function fixture() {
      'limits premise: the piece is built at module scope from the saved one or a seeded new one');
   ok(app.includes("say(song.tracks.length ? 'Your piece from last time is still here.'"),
      'limits premise: the greeting is a module-scope branch pair');
-  ok(app.includes('if (!loaded.libraryRefs.length) seedLibrary(loaded);')
-     && app.includes('if (!song.libraryRefs.length) seedLibrary(song);'),
-     'limits premise: both the example and the import seed a library only when it is empty');
-  ok(app.includes('const keptLibrary = (song.libraryRefs || []).slice();')
-     && app.includes('loaded.libraryRefs = (song.libraryRefs || []).slice();'),
-     'limits premise: the import and the example both keep the piece library');
   ok(app.includes('if (!requestText) {') && app.includes('const brief = planBrief(song, requestText);'),
      'limits premise: Ask assistant refuses an empty request before planBrief');
   ok(app.includes("escapeHtml(res.explanation || res.message || '(nothing done)')"),

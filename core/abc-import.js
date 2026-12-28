@@ -16,7 +16,7 @@
 //   documented, lossy convention, not a recovery of the original pitches.
 // - timing finer than the sixteenth-note grid the exporter quantizes to.
 
-import { newSong, addTrack } from './model.js?v=0.4.19';
+import { newSong, addTrack } from './model.js?v=0.4.20';
 
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const DEFAULT_VELOCITY = 96;
@@ -229,4 +229,41 @@ export function abcToSong(text, opts = {}) {
     }
   }
   return { song, errors, stats };
+}
+
+// One problem, as a line a person can read. The reader quotes the token it
+// could not read, and a file that is not ABC at all hands it bytes that are
+// not text: those become spaces rather than a status line full of noise, and a
+// token long enough to bury the message is cut.
+function readable(problem) {
+  const line = problem.replace(/[^\x20-\x7e]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return line.length > 60 ? line.slice(0, 57) + '...' : line;
+}
+
+// Turn ABC text into a piece a person can edit, or say why it cannot be one.
+//
+// Every other change in the project applies completely or not at all, and an
+// import is a change: a tune that read in part would be a piece quietly
+// missing the notes that failed, so one unreadable token refuses the whole
+// text and names the first few problems. A text that reads cleanly but has no
+// notes in it is refused too - an empty piece is not what anyone asked for.
+export function abcToPiece(text) {
+  let read;
+  try {
+    read = abcToSong(text);
+  } catch (e) {
+    // The reader throws for one thing only: a piece with more parts than MIDI
+    // has channels. That is a text a person can paste, so it is a refusal.
+    return { refusal: 'That ABC did not read as a tune: ' + readable(e.message) + '.' };
+  }
+  const { song, errors } = read;
+  if (errors.length) {
+    const rest = errors.length - 3;
+    return {
+      refusal: 'That ABC did not read as a tune: ' + errors.slice(0, 3).map(readable).join('; ') +
+        (rest > 0 ? ' (and ' + rest + ' more)' : '') + '.',
+    };
+  }
+  if (!song.tracks.some(t => t.notes.length)) return { refusal: 'That ABC has no notes in it.' };
+  return { song };
 }

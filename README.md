@@ -24,6 +24,12 @@ The roadmap is the [Planned, not built yet](#planned-not-built-yet): one line pe
 ## What works today
 
 - Import any `.mid` file; controller data it carries is preserved.
+- Bring in a tune written as ABC: paste the text or open a `.abc` file, and
+  it becomes a piece you edit and play like any other. The subset denting
+  writes out reads back exactly; a text it cannot read whole is refused with
+  the reason and the piece you had is left alone. ABC carries notes, metre and
+  tempo only, so imported parts start at a plain piano and each drum position
+  comes back as one fixed drum sound.
 - Direct it with everyday words. Local, deterministic, no AI model and
   no cost: "this is a bit too high", "louder", "slower", "transpose up
   2", "90 bpm". A vague request gets a reasonable attempt you can steer

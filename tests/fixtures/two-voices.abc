@@ -1,0 +1,10 @@
+X: 1
+T: Fixture jig
+M: 6/8
+L: 1/8
+Q: 1/4=104
+K: C
+V: melody name="melody" clef=treble
+C2 E G c2 A | F A G2 z2 | [CEG]3 C4 |]
+V: drums name="drums" clef=perc
+F2 c2 F2 c2 | F2 c2 F2 c2 | F2 c2 F2 c2 |]
