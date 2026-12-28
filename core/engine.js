@@ -125,6 +125,23 @@ export function restore(song, snap) {
   song.ticksPerBeat = s.ticksPerBeat;
   song.tempoMap = s.tempoMap; song.timeSignatures = s.timeSignatures;
   song.markers = s.markers; song.tracks = s.tracks; song.purpose = s.purpose;
+  // A saved piece is JSON off disk and never went through the importer, which is
+  // the only other thing that clamps. Without this a velocity of 0 exports as a
+  // note-off and the note vanishes, a zero duration writes a note with no length,
+  // and a negative tick makes the writer throw on the delta it cannot encode.
+  const clamp = (v, lo, hi) => {
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return lo;
+    return Math.min(hi, Math.max(lo, n));
+  };
+  for (const t of song.tracks || []) {
+    for (const n of t.notes || []) {
+      n.tick = clamp(n.tick, 0, Number.MAX_SAFE_INTEGER);
+      n.duration = clamp(n.duration, 1, Number.MAX_SAFE_INTEGER);
+      n.pitch = clamp(n.pitch, 0, 127);
+      n.velocity = clamp(n.velocity, 1, 127);
+    }
+  }
 }
 
 /**

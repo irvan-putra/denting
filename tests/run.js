@@ -1,7 +1,7 @@
 // Minimal test runner: node tests/run.js
 import { writeSmf, readSmf, vlq } from '../core/smf.js';
 import { newSong, addTrack, tickToSeconds, secondsToTick, GM_PROGRAMS } from '../core/model.js';
-import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot } from '../core/engine.js';
+import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restore, restoreRevision, snapshot } from '../core/engine.js';
 import { describeRoles, handoffDocument } from '../core/handoff.js';
 import { interpret, applyPlan, planBrief, parseAimFromText } from '../core/director.js';
 import { listLibrary, saveFragment, insertFragment, savePrompt } from '../core/library.js';
@@ -770,6 +770,36 @@ function fixture() {
   eq(msg, 'edit produced bad duration', 'engine: a zero duration is refused');
   msg = refuse(() => applyAimed(fixture(), { fromBeat: 0, toBeat: 4, tracks: [0] }, (n) => { n.tick = -1; }));
   eq(msg, 'edit produced bad tick', 'engine: a note before the start is refused');
+
+  // A saved piece is JSON off disk and never went through the importer, so the
+  // load path is the only thing between a bad value and the engine: a velocity
+  // of 0 exports as a note-off and the note vanishes, a zero duration writes a
+  // note with no length, and a negative tick makes the writer throw.
+  const savedBad = newSong({ bpm: 120 });
+  addTrack(savedBad, { name: 'melody' });
+  savedBad.tracks[0].notes.push({ tick: -1, duration: 0, pitch: 200, velocity: 0 });
+  savedBad.tracks[0].notes.push({ tick: 'soon', duration: null, pitch: 'high', velocity: undefined });
+  const reloaded = newSong({ bpm: 120 });
+  restore(reloaded, snapshot(savedBad));
+  const fixedNote = reloaded.tracks[0].notes[0];
+  eq([fixedNote.tick, fixedNote.duration, fixedNote.pitch, fixedNote.velocity], [0, 1, 127, 1],
+    'restore: a saved note is clamped the way the importer clamps');
+  const junkNote = reloaded.tracks[0].notes[1];
+  eq([junkNote.tick, junkNote.duration, junkNote.pitch, junkNote.velocity], [0, 1, 0, 1],
+    'restore: a saved note with values that are not numbers lands on the low bound');
+  const noPartsAtAll = newSong({ bpm: 120 });
+  restore(noPartsAtAll, JSON.stringify({ ticksPerBeat: 480, tempoMap: [], timeSignatures: [], markers: [], purpose: '' }));
+  eq(noPartsAtAll.tracks, undefined, 'restore: a saved piece with no parts loads as it was saved');
+  const partNoNotes = newSong({ bpm: 120 });
+  restore(partNoNotes, JSON.stringify({ ticksPerBeat: 480, tempoMap: [], timeSignatures: [], markers: [], purpose: '', tracks: [{ name: 'melody' }] }));
+  eq(partNoNotes.tracks[0].notes, undefined, 'restore: a saved part with no notes loads as it was saved');
+
+  // A piece with no parts at all still answers the promise: naming a part that
+  // is not here says so, and the list of parts that are here is empty.
+  const noParts = newSong({ bpm: 120 });
+  const empty = interpret('only the drums, make it louder', noParts, null);
+  ok(!empty.handled && empty.message.includes('Parts here: none yet'),
+    'director: naming a part in an empty piece says there are no parts yet');
 
   // secondsToTick inside the first tempo segment
   const twoTempos = newSong({ bpm: 120 });
