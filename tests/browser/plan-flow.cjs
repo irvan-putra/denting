@@ -180,6 +180,21 @@ let untitledPlan=await pastePlan('{"op":"louder","track":"x"}');
 ok('a plan refusal on an unnamed part lists it as untitled, not as an empty name',
    /No part named "x"/.test(untitledPlan)&&untitledPlan.includes('(untitled)'), untitledPlan);
 
+// A plan that aims at the unnamed part by its empty name: the aim is real, and
+// the line that reports it has to name the part something.
+await pastePlan('{"op":"louder","track":""}');
+const unnamedAim=await p.locator('#planPreview').textContent();
+ok('a plan can aim at an unnamed part and the report names it by number',
+   /Aimed at: track 1\./.test(unnamedAim), unnamedAim);
+
+// And the typed refusal that lists the parts here has to name it too.
+await p.locator('#request').fill('only the kazoo');
+await p.locator('#send').click();
+await delay(400);
+const onlyThe=await status();
+ok('a part that is not here is refused and the list names the unnamed one',
+   /There is no "kazoo" part here/.test(onlyThe)&&onlyThe.includes('(untitled)'), onlyThe);
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);

@@ -27,6 +27,10 @@ async function answered(before,what){
   await delay(120);
   return status();
 }
+async function waitStatus(re,what){
+  try{await p.waitForFunction(r=>new RegExp(r).test(document.querySelector('#status').textContent),re.source,{timeout:20000});}
+  catch(e){throw new Error('waited for '+what+' and the page said: '+JSON.stringify(await p.locator('#status').textContent()));}
+}
 async function say(text){
   const before=await status();
   const logBefore=await p.locator('#log > *').count();
@@ -63,6 +67,16 @@ s=await say('insert refrain at beat 8');
 ok('the same fragment inserts again without a complaint', /Inserted "refrain" at beat 8 \(\d+ notes added\)/.test(s), s);
 const listed=await say('library');
 ok('the library lists both what was saved', /refrain/.test(listed)&&/warmth/i.test(listed), listed);
+
+// A save aimed at part of the piece: the fragment keeps the aimed notes only,
+// which is the one way the upper end of the aim is read at all.
+await p.locator('#aimFrom').fill('0');
+await p.locator('#aimTo').fill('2');
+s=await say('save this as opening');
+const openingN=parseInt((s.match(/Saved (\d+) notes/)||[])[1],10);
+ok('a fragment saved from an aim keeps only the aimed notes', openingN>0&&openingN<87, s);
+await p.locator('#aimFrom').fill('');
+await p.locator('#aimTo').fill('');
 
 // And the piece with two inserts still plays: the transport runs.
 await p.locator('#play').click();
