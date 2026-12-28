@@ -168,7 +168,9 @@ ok('a file input with no file changes nothing',
 const beforeBusy=(await p.locator('#status').textContent())||'';
 await p.route('**/files/balonku/*.mid',async r=>{
   await new Promise(res=>setTimeout(res,1500));
-  await r.fulfill({status:404,body:'slow no'});
+  // The flow un-routes this while the fetch is still in the air, and a route
+  // handled by then throws rather than failing the run.
+  try{ await r.fulfill({status:404,body:'slow no'}); }catch(e){ /* already continued */ }
 });
 p.once('dialog',async d=>{await d.accept();});
 await p.locator('#loadExample').click();
