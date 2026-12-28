@@ -20,8 +20,14 @@ const stepPos=()=>p.locator('#guidePanel .guide-pos').textContent();
 await p.goto(BASE+'/?fresh=guide'+Date.now(),{waitUntil:'networkidle'});
 await p.locator('#guideBtn').click();
 ok('panel opens at welcome',(await stepTitle())==='welcome'&&(await stepPos())==='1 of 10');
+await p.locator('#guideBtn').click();
+ok('opening the guide while it is open leaves it where it was',(await stepPos())==='1 of 10',await stepPos());
 await p.locator('#guidePanel .guide-next').click();
 ok('next to purpose step',(await stepTitle())==='say what it is for');
+await p.locator('#guidePanel .guide-back').click();
+ok('back returns to the step before',(await stepTitle())==='welcome',await stepTitle());
+await p.locator('#guidePanel .guide-next').click();
+ok('next goes forward again after a back',(await stepTitle())==='say what it is for',await stepTitle());
 // change purpose
 await p.locator('#purpose').fill('a birthday song for my niece');
 await p.locator('#purpose').dispatchEvent('change');
