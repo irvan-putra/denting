@@ -2,11 +2,18 @@
   "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable.",
   "limits": [
     {
-      "file": "/core/model.js",
-      "startOffset": 582,
-      "endOffset": 1037,
-      "why": "addTrack is called only by the ABC importer, which no page imports",
-      "callPath": "core/model.js:19 addTrack <- core/abc-import.js:178 and :192 <- tests/run.js:10 and research/eval-abc-to-midi.node.mjs:23"
+      "file": "/core/engine.js",
+      "startOffset": 894,
+      "endOffset": 932,
+      "why": "normalizeAim refuses an aim naming a track the song does not have. The aim-track select is rebuilt from the song's own tracks on every render, so no click can leave it naming a missing track.",
+      "callPath": "core/engine.js:16 normalizeAim <- core/director.js:288 planAim/applyPlan, and web/app.js:150 currentAim <- #send. Proof it can run: forcing the select's value to the empty string answers 'aim: no track NaN'."
+    },
+    {
+      "file": "/core/library.js",
+      "startOffset": 399,
+      "endOffset": 448,
+      "why": "saveFragment refuses a fragment with no name. The director's 'save this as NAME' sentence captures one or more characters after 'as', so an empty name never reaches saveFragment; the sentence without a name goes to the assistant path instead.",
+      "callPath": "core/library.js:8 saveFragment <- core/director.js:141 (the 'save this as' branch). Proof it can run: tests/run.js:611 calls it with '' and asserts this message."
     }
   ]
 }
