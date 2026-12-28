@@ -124,6 +124,14 @@ ok('and its score is drawn on the defaults',
    (await text('#score')).slice(0, 80));
 const libAfter = await say('library');
 ok('and the library says it is empty rather than failing', libAfter.includes('The library is empty'), libAfter);
+// The same piece, with no library list at all: inserting into it and keeping a
+// prompt both have to work from an empty list rather than failing on the field.
+const insertNoLib = await say('insert anything at beat 4');
+ok('inserting into a piece with no library refuses by name rather than failing',
+   insertNoLib.includes('no fragment named "anything"'), insertNoLib);
+const promptNoLib = await say('prompt Warmth: keep it low and slow');
+ok('keeping a prompt on a piece with no library creates the list',
+   /Saved prompt "warmth"/.test(promptNoLib), promptNoLib);
 
 // A saved piece whose notes carry values a player could not play: the load
 // path clamps them the way the importer does, so the page draws the piece
