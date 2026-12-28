@@ -130,6 +130,12 @@ jobs:
       - name: clipboard flow
         if: always()
         run: node tests/browser/clipboard-flow.cjs http://127.0.0.1:8150
+      # Files from other software at the edges of the reader and the writer: an
+      # SMPTE time division it cannot read, a drum track and a sysex message it
+      # can, and the purpose meta event it writes.
+      - name: midi edges flow
+        if: always()
+        run: node tests/browser/midi-edges-flow.cjs http://127.0.0.1:8151
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -157,7 +163,8 @@ jobs:
             coverage-browser-edges-flow.json \
             coverage-browser-playback-flow.json \
             coverage-browser-library-flow.json \
-            coverage-browser-clipboard-flow.json
+            coverage-browser-clipboard-flow.json \
+            coverage-browser-midi-edges-flow.json
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.
