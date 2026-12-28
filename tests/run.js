@@ -9,6 +9,7 @@ import { SEEDS, seedLibrary } from '../core/seeds.js';
 import { songToAbc, pitchToAbc, partToAbc, partToAbcBars, songToAbcTunes, drumToAbc } from '../core/abc.js';
 import { abcToSong } from '../core/abc-import.js';
 import { checkNotes } from '../core/checks.js';
+import { readFileSync } from 'fs';
 
 let pass = 0, fail = 0;
 function ok(cond, name) {
@@ -1432,6 +1433,46 @@ function fixture() {
   eq(bad(' C4  D4').song.tracks[0].notes.length, 2, 'abc: a body line with extra spaces still reads its notes');
   const glued = bad('C4|D4 E4');
   ok(glued.song.tracks[0].notes.length === 3 && glued.song.markers !== undefined, 'abc: barlines glued to notes still split them');
+}
+// The shapes the limits file rests on. Each entry there says a person cannot
+// reach a range from a page, and that claim is only as good as the code shape
+// behind it: if a handler stops keeping or seeding the library, or the button
+// stops refusing an empty request, the entry becomes reachable and this block
+// fails before anyone reads the gate's number as an excuse.
+{
+  const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const app = read('web/app.js');
+  const director = read('core/director.js');
+  const seeds = read('core/seeds.js');
+  const model = read('core/model.js');
+
+  ok(app.includes('let song = load() || seedLibrary(newSong());'),
+     'limits premise: the piece is built at module scope from the saved one or a seeded new one');
+  ok(app.includes("say(song.tracks.length ? 'Your piece from last time is still here.'"),
+     'limits premise: the greeting is a module-scope branch pair');
+  ok(app.includes('if (!loaded.libraryRefs.length) seedLibrary(loaded);')
+     && app.includes('if (!song.libraryRefs.length) seedLibrary(song);'),
+     'limits premise: both the example and the import seed a library only when it is empty');
+  ok(app.includes('const keptLibrary = (song.libraryRefs || []).slice();')
+     && app.includes('loaded.libraryRefs = (song.libraryRefs || []).slice();'),
+     'limits premise: the import and the example both keep the piece library');
+  ok(app.includes('if (!requestText) {') && app.includes('const brief = planBrief(song, requestText);'),
+     'limits premise: Ask assistant refuses an empty request before planBrief');
+  ok(app.includes("escapeHtml(res.explanation || res.message || '(nothing done)')"),
+     'limits premise: the log falls back to (nothing done) when a result carries neither field');
+  ok(director.includes("(requestText || '(describe your edit here)')"),
+     'limits premise: planBrief writes the placeholder for an empty request');
+  ok(seeds.includes('song.libraryRefs = (song.libraryRefs || []).filter(f => f.origin !== \'denting\');'),
+     'limits premise: seedLibrary tolerates a missing list and filters the old seeds');
+  ok(/libraryRefs: \[\],/.test(model), 'limits premise: every new song starts with an empty library list');
+
+  // And the two proofs those entries cite, which land on the ranges themselves.
+  ok(planBrief(fixture(), '').includes('(describe your edit here)'),
+     'director: a brief with no request text writes the placeholder');
+  const noList = newSong({});
+  delete noList.libraryRefs;
+  eq(seedLibrary(noList).libraryRefs.length, SEEDS.length,
+     'seeds: a song with no library list at all still gets the whole library');
 }
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

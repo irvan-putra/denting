@@ -1,4 +1,5 @@
 {
+  "about": "This file lists the ranges a browser flow cannot reach: the gate measures what a page can reach, every entry here is a range no person can reach from a page, and every entry carries the proof that the code still runs when it is called. The number that matters is the gap count.",
   "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable. A fallback is not a limit: a person can reach one by typing nothing, loading a file or opening a saved piece, so those are driven. A guard whose only caller is a button carrying an id from the list it just rendered cannot be reached that way, and that is what this file lists. Each entry names the routes that were tried to reach it and why each failed, and gives a caller and a proof that the code runs when it is called. The counts below are the figures at this commit; the gate prints both numbers on every run, so a limits list that outgrows the ordinary gaps shows up in the run rather than in a later reading.",
   "limits": [
     {
@@ -144,12 +145,36 @@
       "why": "A top-level expression under the file root. The browser runs it on every load and V8 still leaves it at zero unless a top-level branch no pass takes is credited too, which is the shape already pinned in a test and in cetakan's README.",
       "callPath": "web/app.js:16 (the piece is built from load() || seedLibrary(newSong())) and :420 (the greeting's two branches), both module scope. Proof it runs: both expressions run on every load - the greeting is the page's first status line, and the piece exists before the first render.",
       "routesTried": "Every flow loads the page, both branches of the greeting are taken across the flows (a fresh page and a page with a saved piece), and neither can be credited."
+    },
+    {
+      "file": "/core/director.js",
+      "startOffset": 12297,
+      "endOffset": 12327,
+      "why": "planBrief writes a placeholder where the request goes. Its only caller is the Ask assistant button, which refuses an empty request and returns before planBrief is called.",
+      "callPath": "core/director.js:251 (the placeholder inside planBrief) <- web/app.js:209, reached only after web/app.js:204 has answered an empty request. Proof it runs when called: tests/run.js asserts that planBrief with no request text writes the placeholder, and that with one it writes the text.",
+      "routesTried": "Pressing Ask assistant with an empty box: the page answers 'Type your request first' and returns at :207, so planBrief is never given an empty request."
+    },
+    {
+      "file": "/core/seeds.js",
+      "startOffset": 2367,
+      "endOffset": 2372,
+      "why": "seedLibrary tolerates a song that carries no library list at all. Every song the page can make has one, because newSong sets an empty list, so the tolerant branch is never taken from a page.",
+      "callPath": "core/seeds.js:55 seedLibrary <- web/app.js:16 (load() || seedLibrary(newSong())), :289 (the example) and :307 (the import). Proof it runs when called: tests/run.js seeds a song whose list has been deleted and asserts the whole library arrives.",
+      "routesTried": "No page piece lacks a list: newSong sets one, an import keeps the existing one and seeds when it is empty, and the example copies the current one."
+    },
+    {
+      "file": "/core/seeds.js",
+      "startOffset": 2381,
+      "endOffset": 2408,
+      "why": "The filter callback runs only when seedLibrary is given a song that already carries entries, and the page only calls it for a fresh piece or one whose library is empty - so the list is always empty when it is called.",
+      "callPath": "core/seeds.js:55 seedLibrary's filter <- web/app.js:16, :289 and :307. Proof it runs when called: tests/run.js seeds the same song twice and asserts no duplicates, which is this callback running over the seeds.",
+      "routesTried": "Seeding a piece that already carries seeds: the page's two call sites both guard on an empty list before calling, so the callback is never reached with entries to filter."
     }
   ],
   "counts": {
-    "rangesCreditedAsLimits": 19,
-    "ordinaryGaps": 5,
+    "rangesCreditedAsLimits": 22,
+    "ordinaryGaps": 2,
     "asOf": "the commit that carries this file",
-    "note": "The gate prints both numbers every run. The five ordinary gaps are the two seeds ranges, the handoff zero average, the plan brief's placeholder and model.addTrack."
+    "note": "The gate prints both numbers every run. The two ordinary gaps are the handoff zero average, which stays a gap by decision, and model.addTrack, which waits on whether the page takes ABC in."
   }
 }
