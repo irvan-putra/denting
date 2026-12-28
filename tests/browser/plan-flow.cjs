@@ -168,6 +168,14 @@ await p.locator('#import').setInputFiles(path.resolve('tests/fixtures/zero-lengt
 await p.waitForFunction(()=>/Imported zero-length-note\.mid/.test(document.querySelector('#status').textContent),null,{timeout:15000});
 const untitledOverview=await p.locator('#overview').textContent();
 ok('an imported part with no name is shown as untitled', untitledOverview.includes('(untitled)'), untitledOverview);
+// The brief of a piece whose only part has no name: it names the part as
+// (untitled) rather than leaving a blank where a name should be.
+await p.locator('#request').fill('make it louder');
+await p.locator('#askAssistant').click();
+await delay(400);
+const untitledBrief=await p.locator('#briefOut').inputValue();
+ok('the brief names an unnamed part as (untitled)', untitledBrief.includes('(untitled)'), untitledBrief.slice(0,200));
+
 let untitledPlan=await pastePlan('{"op":"louder","track":"x"}');
 ok('a plan refusal on an unnamed part lists it as untitled, not as an empty name',
    /No part named "x"/.test(untitledPlan)&&untitledPlan.includes('(untitled)'), untitledPlan);

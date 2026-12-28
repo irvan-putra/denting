@@ -69,6 +69,14 @@ const notes=await (async()=>{
   const file=await dl.path();
   return fs.readFileSync(file,'utf8');
 })();
+// The brief of a drum-only piece names its part as drums rather than as an
+// instrument, which is the other half of the same sentence.
+await p.locator('#request').fill('make it louder');
+await p.locator('#askAssistant').click();
+await delay(400);
+const drumsBrief=await p.locator('#briefOut').inputValue();
+ok('the brief of a drum-only piece names the part as drums', drumsBrief.includes('drums'), drumsBrief.slice(0,200));
+
 // A transpose over a piece whose only part is drums leaves it alone: drum
 // pitches are sounds, not notes, so the guard has to say so rather than move them.
 const drumsBefore=await status();
