@@ -161,6 +161,17 @@ let badBeat=await pastePlan('{"op":"louder","fromBeat":"soon"}');
 ok('a plan with a beat that is not a number is refused',
    /fromBeat must be a number or null/.test(badBeat), badBeat);
 
+// A part with no name of its own: an imported file can carry one, and the plan
+// refusals have to name it rather than show an empty string.
+const path=require('path');
+await p.locator('#import').setInputFiles(path.resolve('tests/fixtures/zero-length-note.mid'));
+await p.waitForFunction(()=>/Imported zero-length-note\.mid/.test(document.querySelector('#status').textContent),null,{timeout:15000});
+const untitledOverview=await p.locator('#overview').textContent();
+ok('an imported part with no name is shown as untitled', untitledOverview.includes('(untitled)'), untitledOverview);
+let untitledPlan=await pastePlan('{"op":"louder","track":"x"}');
+ok('a plan refusal on an unnamed part lists it as untitled, not as an empty name',
+   /No part named "x"/.test(untitledPlan)&&untitledPlan.includes('(untitled)'), untitledPlan);
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
