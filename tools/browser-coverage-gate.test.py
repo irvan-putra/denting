@@ -78,8 +78,22 @@ def a_listed_limit_that_is_covered_now_fails():
     assert "delete that entry" in out, out
 
 
+
+# A missing report fails on its own. It is not evidence that a limit became reachable, so the gate
+# must not tell a reader to delete a valid entry because it could not see a report.
+def a_missing_report_does_not_judge_the_limits_file():
+    code, out = run(
+        None,
+        [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}],
+    )
+    assert code == 1, f"a missing report has to fail: {code} {out}"
+    assert "is missing" in out, out
+    assert "delete that entry" not in out, f"a valid limit was called stale: {out}"
+
+
 check("a gap prints the decision that refused it", a_gap_prints_its_decision)
 check("a gap with no recorded reason is still refused", a_gap_without_a_reason_is_still_refused)
 check("a listed limit that is covered now fails", a_listed_limit_that_is_covered_now_fails)
+check("a missing report does not judge the limits file", a_missing_report_does_not_judge_the_limits_file)
 
 print(f"browser-coverage-gate: {checks} checks passed")

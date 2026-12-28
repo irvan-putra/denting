@@ -165,6 +165,10 @@ jobs:
             coverage-browser-library-flow.json \
             coverage-browser-clipboard-flow.json \
             coverage-browser-midi-edges-flow.json
+      - name: The gate's own rules
+        # The gate refuses, prints and judges a limits file, and each of those is a rule that can be
+        # wrong in the direction that reads green. Test them before trusting the run they judge.
+        run: python3 tools/browser-coverage-gate.test.py
       - name: Gate the merged figure at every range covered
         # The merged report is the one number: a file with a range no journey reached is red here,
         # and a flow that wrote no report is red in the merge step above rather than unnoticed.

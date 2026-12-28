@@ -17,6 +17,10 @@ A range the browser provably cannot reach is listed in tools/browser-coverage-li
 the reason and the call path that proves it. The rule that file states, and this gate enforces:
 a gap that is not listed is a failure, and an entry is deleted the moment its range becomes
 reachable - so a listed range that is now covered fails too.
+
+That last judgement needs a report to judge against. When no report was read, the gate says so and
+stops there: a missing report is not evidence that a limit became reachable, and telling a reader to
+delete a valid entry is worse than saying nothing.
 """
 import json
 import os
@@ -53,6 +57,7 @@ def main(paths):
     seen = set()
     failures = 0
     total_files = 0
+    reports_read = 0
     for raw in paths:
         path = pathlib.Path(raw)
         if not path.exists():
@@ -66,6 +71,7 @@ def main(paths):
             failures += 1
             continue
         total_files += len(files)
+        reports_read += 1
         print(f"{path}:")
         for entry in files:
             print(f"  {name_of(entry)} {entry['covered']}/{entry['total']}")
@@ -82,7 +88,7 @@ def main(paths):
                     )
                     failures += 1
 
-    for key, entry in limits.items():
+    for key, entry in (limits.items() if reports_read else []):
         if key not in seen:
             print(
                 f"browser coverage gate: the limits file names {key[0]} {key[1]}-{key[2]}, "
