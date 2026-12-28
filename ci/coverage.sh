@@ -19,6 +19,7 @@ exec ./node_modules/.bin/c8 \
     --all \
     --src core \
     --reporter=text \
+    --reporter=json-summary \
     --check-coverage \
     --statements 100 \
     --branches 100 \
