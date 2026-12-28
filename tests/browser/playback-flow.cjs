@@ -64,6 +64,19 @@ ok('seeking to the end plays from the beginning', afterEnd<parseFloat(await p.lo
 await p.locator('#stop').click();
 await delay(200);
 
+// A piece that plays to its end stops itself and puts the playhead back at the
+// start, rather than running past the end or leaving the transport stuck. The
+// slider counts tenths of a second, so four tenths before the end is 0.4s.
+const maxTenths=parseInt(await p.locator('#playhead').getAttribute('max')||'0',10);
+await p.locator('#playhead').evaluate((el,to)=>{
+  el.value=to;
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+}, maxTenths-4);
+await p.locator('#play').click();
+await delay(1500);
+const endPos=parseInt((await p.locator('#playhead').inputValue())||'0',10);
+ok('a piece that plays to its end stops and rewinds', endPos===0, 'playhead at '+endPos+' tenths of '+maxTenths);
+
 // Loading the example over a piece and then saying no leaves the piece alone.
 let asked=false;
 p.once('dialog',async d=>{asked=true;await d.dismiss();});
