@@ -44,6 +44,35 @@ s=await answered(before,'the refused text');
 ok('a text the reader refuses says why and leaves the piece alone',
    /did not read as a tune|unsupported/.test(s)&&/unchanged/.test(s), s);
 
+// The reader's own branches, one text each: what a tune can carry and what it
+// refuses. Each text is the only way to reach its branch, so each one is its own
+// assertion rather than a table nobody reads.
+const HEAD='X: 1\nT: a tune\nM: 4/4\nL: 1/4\nQ: 1/4=100\nK: C\n';
+const cases=[
+  ['accidentals and octaves','^C _E =F c\' c, |',/Imported the pasted ABC: 1 parts, 5 notes/],
+  ['a tie','C2- C2 |',/Imported the pasted ABC: 1 parts, 1 notes/],
+  ['a rest','z2 C2 |',/Imported the pasted ABC: 1 parts, 1 notes/],
+  ['a chord','[CEG]2 |',/Imported the pasted ABC: 1 parts, 3 notes/],
+  ['a second tune in the same text','C D |\nX: 2\nT: second\nM: 4/4\nL: 1/4\nK: C\nE F |',/multiple tunes per text unsupported/],
+  ['a tempo that is not a number','C D |',/unsupported tempo: fast/],
+  ['a text with no notes','',/That ABC has no notes in it/],
+  ['more refusals than the message lists','X4 Y4 Z4 W4 V4 |',/unsupported token: X4.*and \d+ more/],
+  ['a pitch past the end of MIDI','C,,,,,,,,,, |',/pitch out of MIDI range/],
+  ['a chord left open','[CE |',/unclosed chord: \[CE/],
+  ['a zero length','C0 |',/zero length in token: C0/],
+  ['a fractional length','C1/2 |',/fractional lengths unsupported: C1\/2/],
+];
+for (const [label, body, expect] of cases) {
+  const text = label==='a tempo that is not a number'
+    ? 'X: 1\nT: t\nM: 4/4\nL: 1/4\nQ: fast\nK: C\nC D |\n'
+    : (label==='a text with no notes' ? HEAD : HEAD + body + '\n');
+  await p.locator('#abcInput').fill(text);
+  await p.locator('#readAbc').click();
+  await delay(300);
+  s=await status();
+  ok(label+' reads the way the reader says it does', expect.test(s), s);
+}
+
 // The file beside the box reads the same way, and names the file it read.
 before=await status();
 await p.locator('#abcFile').setInputFiles(path.resolve('tests/fixtures/tune.abc'));
