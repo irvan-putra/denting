@@ -15,6 +15,17 @@ function ranges(pairs) {
   return pairs.map(([startOffset, endOffset, count]) => ({ startOffset, endOffset, count }));
 }
 
+// The rule reads the source at a range's start to tell a function that never ran
+// from an expression V8 reports at zero. These tests hand it a source shaped for
+// the case they exercise, so they do not depend on the repository's own files.
+function sourceWith({ functionAt = 180, expressionAt = 200 } = {}) {
+  const chars = new Array(1000).fill(' ');
+  const put = (at, text) => { for (let i = 0; i < text.length; i += 1) chars[at + i] = text[i]; };
+  if (functionAt != null) put(functionAt, 'function around() {');
+  if (expressionAt != null) put(expressionAt, 'window.FLAG ? ');
+  return () => chars.join('');
+}
+
 let checks = 0;
 function check(name, fn) {
   fn();
@@ -127,13 +138,13 @@ check('a report with counts only is refused, not merged', () => {
 // has to credit the side a flow took, and the only evidence for it is absence
 // of the range in a report whose enclosing range was entered.
 check('a branch one flow took is covered even though another flow reports it at zero', () => {
-  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
-  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [30, 40, 0]]) }]);
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [5, 100, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 100, 1], [5, 100, 1], [30, 40, 0]]) }]);
   const merged = mergeReports([a, b]);
-  assert.equal(merged.files[0].total, 3, 'the enclosing range and both branches');
+  assert.equal(merged.files[0].total, 4, 'the root, the function around the branches, and both branches');
   assert.equal(
     merged.files[0].covered,
-    3,
+    4,
     'both sides were taken, one by each flow; a merge by key alone reports 1'
   );
 });
@@ -141,20 +152,81 @@ check('a branch one flow took is covered even though another flow reports it at 
 // The guard on that rule: a report that never entered the enclosing range cannot
 // say anything about the branch, so its silence is not evidence of taking it.
 check('a flow that never entered the enclosing range does not credit a branch', () => {
-  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
-  const b = report([{ file: '/web/app.js', covered: 0, total: 2, ranges: ranges([[0, 100, 0], [30, 40, 0]]) }]);
+  const a = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 100, 1], [5, 100, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 3, ranges: ranges([[0, 100, 1], [5, 100, 0], [30, 40, 0]]) }]);
   const merged = mergeReports([a, b]);
-  assert.equal(merged.files[0].covered, 2, 'the enclosing range and the branch flow a took');
-  assert.equal(merged.files[0].total, 3);
+  assert.equal(merged.files[0].covered, 3, 'the root and the branch flow a took');
+  assert.equal(merged.files[0].total, 4);
 });
 
 // And a branch every report has at zero was never taken by anyone.
 check('a branch no flow took stays a gap', () => {
-  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
-  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
+  const a = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 100, 1], [5, 100, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 100, 1], [5, 100, 1], [10, 20, 0]]) }]);
   const merged = mergeReports([a, b]);
-  assert.equal(merged.files[0].covered, 1);
+  assert.equal(merged.files[0].covered, 2, 'the root and the function ran; the branch was taken by nobody');
+  assert.equal(merged.files[0].total, 3);
+});
+
+// Absence is only evidence when the code around the branch ran. A file's root
+// range encloses every branch and is entered by any load, so crediting on "some
+// enclosing range was entered" would credit a branch in a function that never
+// ran. The nearest enclosing range a pass reports has to be the one entered.
+check('a branch absent from a pass that only entered the file root stays a gap', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 1000, 1], [200, 260, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 1, ranges: ranges([[0, 1000, 1]]) }]);
+  const merged = mergeReports([a, b], sourceWith({ functionAt: null }));
   assert.equal(merged.files[0].total, 2);
+  assert.equal(merged.files[0].covered, 1, 'the root is entered; that says nothing about the branch');
+  assert.deepEqual(merged.files[0].gaps.map(g => [g.startOffset, g.endOffset]), [[200, 260]]);
+  assert.ok(merged.files[0].gaps[0].why.length > 0, 'the gap says which case it decided: ' + merged.files[0].gaps[0].why);
+});
+
+// And when the function around the branch did run, its silence about the branch
+// is evidence that the branch was taken.
+check('a branch absent from a pass that entered the function around it is covered', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 1000, 1], [200, 260, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 2, total: 2, ranges: ranges([[0, 1000, 1], [180, 300, 1]]) }]);
+  const merged = mergeReports([a, b], sourceWith());
+  assert.equal(merged.files[0].covered, 3, 'the root, the function, and the branch the second pass took');
+  assert.deepEqual(merged.files[0].gaps, []);
+});
+
+// The experiment behind the source-aware rule, first case: an outer function
+// runs and an inner function inside it never does, and V8 reports the inner
+// function's own range at zero. A branch inside that inner function, which a
+// second pass reports at zero because it took the other side, must stay a gap -
+// the branch never ran anywhere.
+check('a branch inside a function that never ran stays a gap', () => {
+  const a = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 1000, 1], [0, 400, 1], [180, 300, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 3, total: 4, ranges: ranges([[0, 1000, 1], [0, 400, 1], [180, 300, 1], [200, 260, 0]]) }]);
+  const merged = mergeReports([a, b], sourceWith({ functionAt: 180 }));
+  assert.equal(merged.files[0].total, 4);
+  assert.equal(merged.files[0].covered, 3, 'the root, the outer and the inner; the branch never ran');
+  assert.deepEqual(merged.files[0].gaps.map(g => [g.startOffset, g.endOffset]), [[200, 260]]);
+  assert.ok(merged.files[0].gaps[0].why.includes('never ran'), merged.files[0].gaps[0].why);
+});
+
+// Second case: the range around the branch is an expression V8 reports at zero
+// even though the branch inside it ran. The walk steps past it to the function,
+// which was entered, and credits the branch.
+check('a branch whose enclosing expression reads zero is still covered', () => {
+  const a = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 1000, 1], [100, 400, 1], [200, 260, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 1000, 1], [100, 400, 1], [180, 300, 0]]) }]);
+  const merged = mergeReports([a, b], sourceWith({ functionAt: 100, expressionAt: 180 }));
+  assert.equal(merged.files[0].total, 4);
+  assert.equal(merged.files[0].covered, 4, 'the branch ran in the second pass; the expression range at zero is not evidence');
+  assert.deepEqual(merged.files[0].gaps, []);
+});
+
+// And when the source cannot be read, the rule refuses credit rather than
+// granting it: a false red announces itself, a false green does not.
+check('unreadable source refuses credit rather than granting it', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 1000, 1], [200, 260, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 1000, 1], [180, 300, 0]]) }]);
+  const merged = mergeReports([a, b], () => { throw new Error('no such file'); });
+  assert.equal(merged.files[0].covered, 1, 'only the root is entered; nothing is credited on an unreadable source');
+  assert.equal(merged.files[0].gaps.length, 2);
 });
 
 // The merge decides a branch by reading the source of this checkout, so a report

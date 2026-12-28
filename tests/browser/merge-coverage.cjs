@@ -16,6 +16,44 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+// The source a range starts in decides whether a zero range is a function that
+// never ran or an expression V8 reports at zero even when it ran. Reading it is
+// the gate's evidence; when it cannot be read confidently the rule refuses
+// credit, because a false red announces itself and a false green does not.
+const sourceCache = new Map();
+
+const defaultReader = (p) => require('node:fs').readFileSync(p, 'utf8');
+
+function readSource(pathname, readFile) {
+  const cacheable = readFile === defaultReader;
+  if (cacheable && sourceCache.has(pathname)) return sourceCache.get(pathname);
+  const candidates = ['web' + pathname, pathname.replace(/^\//, '')];
+  let text = null;
+  for (const candidate of candidates) {
+    try {
+      text = readFile(candidate);
+      break;
+    } catch (e) {
+      // try the next candidate
+    }
+  }
+  if (cacheable) sourceCache.set(pathname, text);
+  return text;
+}
+
+// A range that starts a function or an arrow is authoritative: if it reads zero,
+// that function did not run and nothing inside it can be credited. A range that
+// starts at an expression is not - V8 reports a ternary's own range at zero
+// while the branch inside it ran - so the walk continues outwards.
+function startsAFunction(source, offset) {
+  if (source == null) return true; // unreadable: refuse credit rather than grant it
+  const head = source.slice(offset, offset + 80);
+  return /^(async\s+)?function\b/.test(head) ||
+         /^class\b/.test(head) ||
+         /^(async\s*)?\([^)]*\)\s*=>/.test(head) ||
+         /^[A-Za-z_$][\w$]*\s*=>/.test(head);
+}
+
 function isVendor(pathname) {
   return pathname.indexOf('/vendor/') !== -1;
 }
@@ -25,7 +63,7 @@ function isVendor(pathname) {
 // range would report the same totals but would be answering a different
 // question, so the count is kept as the maximum of the counts and the coverage
 // as the union of what was covered.
-function mergeFile(entries) {
+function mergeFile(entries, readFile = defaultReader) {
   const ranges = new Map();
   for (const entry of entries) {
     if (!Array.isArray(entry.ranges)) {
@@ -66,25 +104,41 @@ function mergeFile(entries) {
   // evidence when that same report entered a range enclosing the branch - a
   // report that never reached the enclosing code has not taken either side and
   // its silence says nothing.
+  const source = readSource(entries[0].file || entries[0].url, readFile);
+
+  // Walk outwards from the branch through the ranges that enclose it, smallest
+  // first. The file's root range is entered by any load and encloses everything,
+  // so it is not evidence. An enclosing range that was entered means the branch
+  // ran: absence is the only trace a taken branch leaves. An enclosing range at
+  // zero is evidence only when it starts a function, because an expression's own
+  // range reads zero even when the branch inside it ran.
   const takenInSomeReport = (start, end) => {
+    let why = 'no pass entered the code around it';
     for (const entry of entries) {
-      let enclosingEntered = false;
+      let exact = false;
+      let rootEnd = -1;
       for (const range of entry.ranges) {
-        if (range.startOffset === start && range.endOffset === end) {
-          enclosingEntered = false;
+        if (range.startOffset === start && range.endOffset === end) exact = true;
+        if (range.startOffset === 0 && range.endOffset > rootEnd) rootEnd = range.endOffset;
+      }
+      if (exact) continue;
+      const enclosing = entry.ranges
+        .filter((range) =>
+          range.startOffset <= start &&
+          range.endOffset >= end &&
+          !(range.startOffset === 0 && range.endOffset === rootEnd))
+        .sort((a, b) => (a.endOffset - a.startOffset) - (b.endOffset - b.startOffset));
+      for (const range of enclosing) {
+        if (range.count > 0) return { taken: true, why: 'a range around it was entered' };
+        if (startsAFunction(source, range.startOffset)) {
+          // This pass did not run the function, so its silence says nothing -
+          // but another pass may have, and one that did is enough.
+          why = 'the function around it never ran';
           break;
         }
-        if (
-          range.count > 0 &&
-          range.startOffset <= start &&
-          range.endOffset >= end
-        ) {
-          enclosingEntered = true;
-        }
       }
-      if (enclosingEntered) return true;
     }
-    return false;
+    return { taken: false, why };
   };
 
   let covered = 0;
@@ -100,11 +154,12 @@ function mergeFile(entries) {
       covered += 1;
       continue;
     }
-    if (takenInSomeReport(start, end)) {
+    const decision = takenInSomeReport(start, end);
+    if (decision.taken) {
       covered += 1;
       continue;
     }
-    gaps.push({ startOffset: start, endOffset: end });
+    gaps.push({ startOffset: start, endOffset: end, why: decision.why });
   }
   return {
     file: entries[0].file || entries[0].url,
@@ -118,7 +173,7 @@ function mergeFile(entries) {
   };
 }
 
-function mergeReports(reports) {
+function mergeReports(reports, readFile) {
   const byPath = new Map();
   for (const report of reports) {
     for (const entry of report.files || []) {
@@ -133,7 +188,7 @@ function mergeReports(reports) {
   const own = [];
   const vendor = [];
   for (const [pathname, entries] of byPath) {
-    const merged = mergeFile(entries);
+    const merged = mergeFile(entries, readFile);
     if (isVendor(pathname)) vendor.push(merged);
     else own.push(merged);
   }
