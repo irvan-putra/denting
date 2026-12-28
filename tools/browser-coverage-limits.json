@@ -1,5 +1,5 @@
 {
-  "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable.",
+  "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable. A fallback is not a limit: a person can reach one by typing nothing, loading a file or opening a saved piece, so those are driven. A guard whose only caller is a button carrying an id from the list it just rendered cannot be reached that way, and that is what this file lists.",
   "limits": [
     {
       "file": "/core/engine.js",
@@ -14,6 +14,13 @@
       "endOffset": 448,
       "why": "saveFragment refuses a fragment with no name. The director's 'save this as NAME' sentence captures one or more characters after 'as', so an empty name never reaches saveFragment; the sentence without a name goes to the assistant path instead.",
       "callPath": "core/library.js:8 saveFragment <- core/director.js:141 (the 'save this as' branch). Proof it can run: tests/run.js:611 calls it with '' and asserts this message."
+    },
+    {
+      "file": "/core/engine.js",
+      "startOffset": 6427,
+      "endOffset": 6464,
+      "why": "restoreRevision refuses an id that is not in the piece's revisions. Its only caller is the 'return here' button, and that button's id comes from the list of revisions rendered a moment earlier - the id always names one that exists.",
+      "callPath": "core/engine.js:164 restoreRevision <- web/app.js:131-135 (the button's onclick, with the id from r.id in the list above). Proof it can run: tests/run.js:760 calls it with 'nope' and asserts 'no revision nope'. Tested from the page: a double click and a click on a detached button after the list re-rendered both restore a real revision, with no page error."
     }
   ]
 }
