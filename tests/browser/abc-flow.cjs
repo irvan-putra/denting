@@ -3,10 +3,15 @@
 // a text the reader refuses, and the file beside the box.
 const {chromium}=(()=>{try{return require('playwright-core');}catch{try{return require('playwright');}catch{return '/usr/share/code/resources/app/node_modules/playwright-core';}}})();
 const cov=require('./coverage.cjs');
+const {spawn}=require('child_process');
 const path=require('path');
 const BASE=process.argv[2];
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
+let server=null;
 (async()=>{
+// Its own server, the way every other flow in this job serves the page: without this the flow
+// navigated at a port nothing listened on, and failed with ERR_CONNECTION_REFUSED.
+if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8152','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
 const b=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox'],headless:true});
 const p=await (await b.newContext({viewport:{width:1200,height:1000}})).newPage();
 await cov.start(p);
@@ -89,6 +94,6 @@ ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
 cov.write('abc-flow');
-await b.close();
+await b.close();if(server)server.kill();
 process.exit(results.some(r=>r.startsWith('FAIL'))?1:0);
-})().catch(e=>{console.error('HARNESS FAIL',e);process.exit(2)});
+})().catch(e=>{console.error('HARNESS FAIL',e);if(server)server.kill();process.exit(2)});
