@@ -65,7 +65,7 @@ function render() {
       html += '<tr><td>' + escapeHtml(t.name || '(untitled)') + '</td><td>' + instrument + '</td><td>' + t.notes.length + '</td></tr>';
     });
     html += '</table><p class="note">' + tickToBeat(song, end).toFixed(1) + ' beats, about ' +
-      Math.round(tickToSeconds(song, end)) + 's at ' + Math.round(song.tempoMap[0].bpm) + ' bpm.</p>';
+      Math.round(tickToSeconds(song, end)) + 's at ' + Math.round(song.tempoMap[0] ? song.tempoMap[0].bpm : 120) + ' bpm.</p>';
     ov.innerHTML = html;
   }
   // aim track options

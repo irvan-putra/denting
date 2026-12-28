@@ -100,8 +100,7 @@ await p.evaluate(() => {
   const piece = JSON.parse(rec.state);
   delete piece.libraryRefs;
   piece.timeSignatures = [];
-  // The tempo map is left alone: an empty one makes the page throw today
-  // (issue #10), so this piece is the meter-and-library case only.
+  piece.tempoMap = [];
   rec.state = JSON.stringify(piece);
   localStorage.setItem('denting.song.v1', JSON.stringify(rec));
 });
@@ -109,6 +108,8 @@ await p.goto(BASE + '/', {waitUntil:'networkidle'});
 await cov.mark(p);
 ok('a saved piece with no meter and no tempo still comes back',
    (await text('#status')).includes('still here'), await text('#status'));
+ok('and a piece with no tempo still draws instead of leaving a blank page',
+   (await text('#overview')).includes('bpm'), (await text('#overview')).slice(0, 80));
 ok('and its score is drawn on the defaults',
    (await text('#score')).length > 0 && !(await text('#score')).includes('could not be drawn'),
    (await text('#score')).slice(0, 80));
