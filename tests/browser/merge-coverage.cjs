@@ -88,6 +88,7 @@ function mergeFile(entries) {
   };
 
   let covered = 0;
+  const gaps = [];
   for (const [key, count] of ranges) {
     if (count > 0) {
       covered += 1;
@@ -99,12 +100,17 @@ function mergeFile(entries) {
       covered += 1;
       continue;
     }
-    if (takenInSomeReport(start, end)) covered += 1;
+    if (takenInSomeReport(start, end)) {
+      covered += 1;
+      continue;
+    }
+    gaps.push({ startOffset: start, endOffset: end });
   }
   return {
     file: entries[0].file || entries[0].url,
     covered,
     total: ranges.size,
+    gaps: gaps.sort((a, b) => a.startOffset - b.startOffset),
     ranges: [...ranges.entries()].map(([key, count]) => {
       const [startOffset, endOffset] = key.split('-').map(Number);
       return { startOffset, endOffset, count };

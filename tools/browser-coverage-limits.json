@@ -1,0 +1,19 @@
+{
+  "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable.",
+  "limits": [
+    {
+      "file": "/web/app.js",
+      "startOffset": 1988,
+      "endOffset": 1993,
+      "why": "the purpose box's last fallback, for a page whose input has no value attribute; the shipped index.html always sets one",
+      "callPath": "web/app.js:49 render() <- load(); the attribute is index.html:72"
+    },
+    {
+      "file": "/core/model.js",
+      "startOffset": 582,
+      "endOffset": 1037,
+      "why": "addTrack is called only by the ABC importer, which no page imports",
+      "callPath": "core/model.js:19 addTrack <- core/abc-import.js:178 and :192 <- tests/run.js:10 and research/eval-abc-to-midi.node.mjs:23"
+    }
+  ]
+}
