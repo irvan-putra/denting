@@ -45,6 +45,10 @@ await p.evaluate(()=>{window.ABCJS={renderAbc(){throw new Error('cannot draw');}
 await say('softer');
 ok('a score that cannot be drawn says so',
    (await text('#score')).includes('The score picture could not be drawn'), await text('#score'));
+// Collected before the next load, for the same reason as the import click: the
+// catch is entered in this segment, and only a session that has not been
+// restarted can show it.
+await cov.mark(p);
 
 // The second visit: the same origin, no fresh parameter, state already saved.
 await p.goto(BASE+'/',{waitUntil:'networkidle'});
@@ -56,6 +60,7 @@ ok('the revisions came back too', revCount>0, revCount+' button(s)');
 await p.locator('#revisions button[data-rev]').first().click();
 await delay(400);
 ok('restoring a revision answers in the status line', (await text('#status')).length>0, await text('#status'));
+await cov.mark(p);
 
 // A saved piece that cannot be read is not fatal: the page starts a fresh
 // piece rather than failing to load.
@@ -89,6 +94,10 @@ const chooser = p.waitForEvent('filechooser', {timeout:5000});
 await p.locator('#importBtn').click();
 const picked = await chooser;
 ok('the import button opens a file chooser', picked !== null, 'a file chooser opened');
+// Collected here, while the script instance that ran the handler is still the
+// one being measured: a session restarted after this point reports the page
+// without the ranges the handler lives in.
+await cov.mark(p);
 
 // A saved piece written before the meter, the tempo and the library existed:
 // the score still draws on the defaults, and the library says it is empty
@@ -115,6 +124,24 @@ ok('and its score is drawn on the defaults',
    (await text('#score')).slice(0, 80));
 const libAfter = await say('library');
 ok('and the library says it is empty rather than failing', libAfter.includes('The library is empty'), libAfter);
+
+// A saved piece whose notes carry values a player could not play: the load
+// path clamps them the way the importer does, so the page draws the piece
+// instead of exporting notes that vanish or throwing on a delta it cannot
+// encode.
+await p.evaluate(() => {
+  const rec = JSON.parse(localStorage.getItem('denting.song.v1'));
+  const piece = JSON.parse(rec.state);
+  piece.tracks[0].notes[0] = { tick: -1, duration: 0, pitch: 200, velocity: 0 };
+  piece.tracks[0].notes[1] = { tick: 'soon', duration: null, pitch: 'high', velocity: undefined };
+  rec.state = JSON.stringify(piece);
+  localStorage.setItem('denting.song.v1', JSON.stringify(rec));
+});
+await p.goto(BASE + '/', {waitUntil:'networkidle'});
+await cov.mark(p);
+ok('a saved piece whose notes are unplayable still loads and draws',
+   (await text('#status')).includes('still here') && (await text('#overview')).includes('bpm'),
+   (await text('#status')) + ' | ' + (await text('#overview')).slice(0, 60));
 
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
