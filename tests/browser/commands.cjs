@@ -43,6 +43,15 @@ ok('a marker on a beat is marked', s.includes('Marked "the big reveal" at beat 8
 s=await say('at 0:42 everyone looks at the stage');
 ok('a marker at a clock time is marked', s.includes('Marked') && s.includes('beat'), s);
 
+// A moment at a clock time with nothing said about it is still a moment.
+s=await say('at 0:42');
+ok('a marker with no words is labelled a moment', s.includes('Marked "moment" at 0:42'), s);
+
+// "Remember this phrasing" without the phrasing is answered, not guessed.
+s=await say('remember this phrasing as the opening');
+ok('remembering a phrasing that was not sent asks for it',
+   s.includes('Remember which phrasing?') && s.includes('prompt NAME'), s);
+
 // The library: save the aimed music, insert it, keep a prompt, list it.
 s=await say('save this as fanfare');
 ok('saving a fragment says how many notes', /Saved \d+ notes as fragment "fanfare"/.test(s), s);
@@ -91,7 +100,23 @@ ok('an octave is twelve semitones down', /Transposed \d+ notes down 12 semitones
 s=await say('transpose up 2 octaves');
 ok('two octaves is twenty-four semitones up', /Transposed \d+ notes up 24 semitones/.test(s), s);
 
+// A direction with a number counts that interval; an interval named rather
+// than counted is twelve semitones, and one semitone is singular.
+s=await say('transpose down 2 semitones');
+ok('a counted interval goes down by the number given',
+   /Transposed \d+ notes down 2 semitones/.test(s), s);
+s=await say('transpose up an octave');
+ok('an octave with no number is one octave', /Transposed \d+ notes up 12 semitones/.test(s), s);
+s=await say('from beat 4, transpose up 1 semitone');
+ok('a single beat aimed at is named as one beat, and one semitone is singular',
+   /Transposed \d+ notes? up 1 semitone\./.test(s) && s.includes('Aimed at: beat 4.'), s);
+s=await say('second half louder');
+ok('the second half aims from its start to the end, and is named as starting there',
+   /Made \d+ notes louder/.test(s) && /Aimed at: beats [\d.]+ on\./.test(s), s);
+
 // Tempo by word rather than number, and the request that needs a model.
+s=await say('the tempo is 96 bpm');
+ok('a tempo given as a number is that number', s.includes('Tempo set to 96 bpm'), s);
 s=await say('make it faster');
 ok('faster raises the tempo', /Tempo set to \d+ bpm \(was \d+\)/.test(s), s);
 s=await say('make it slower');
