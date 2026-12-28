@@ -97,8 +97,3 @@ export function checkNotes(song) {
 
   return findings;
 }
-
-export function formatFindings(findings) {
-  if (!findings.length) return 'Checks of the written notes: nothing to flag.';
-  return 'Checks of the written notes:\n' + findings.map(f => '- ' + f.text).join('\n');
-}

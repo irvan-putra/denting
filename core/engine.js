@@ -98,15 +98,6 @@ export function scaleVelocity(song, factor, aim) {
   });
 }
 
-export function shiftBeats(song, beats, aim) {
-  const norm = normalizeAim(song, aim);
-  const ticks = Math.round(beats * song.ticksPerBeat);
-  return applyAimed(song, aim, n => {
-    n.tick += ticks;
-    if (n.tick < 0) n.tick = 0;
-  });
-}
-
 /** Set one tempo for the whole song (tempo-map edits come later). */
 export function setTempo(song, bpm) {
   if (!(bpm >= 10 && bpm <= 600)) throw new Error('tempo: out of range 10-600');

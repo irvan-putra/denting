@@ -1,14 +1,14 @@
 // Minimal test runner: node tests/run.js
 import { writeSmf, readSmf, vlq } from '../core/smf.js';
 import { newSong, addTrack, tickToSeconds, secondsToTick, GM_PROGRAMS } from '../core/model.js';
-import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot, shiftBeats } from '../core/engine.js';
+import { applyAimed, transpose, scaleVelocity, setTempo, addMarker, checkpoint, restoreRevision, snapshot } from '../core/engine.js';
 import { describeRoles, handoffDocument } from '../core/handoff.js';
 import { interpret, applyPlan, planBrief, parseAimFromText } from '../core/director.js';
 import { listLibrary, saveFragment, insertFragment, savePrompt } from '../core/library.js';
 import { SEEDS, seedLibrary } from '../core/seeds.js';
 import { songToAbc, pitchToAbc, partToAbc, partToAbcBars, songToAbcTunes, drumToAbc } from '../core/abc.js';
 import { abcToSong } from '../core/abc-import.js';
-import { checkNotes, formatFindings } from '../core/checks.js';
+import { checkNotes } from '../core/checks.js';
 
 let pass = 0, fail = 0;
 function ok(cond, name) {
@@ -288,7 +288,7 @@ function fixture() {
   s3.tracks[1].notes.push({ tick: 0, duration: 120, pitch: 20, velocity: 90 });
   ok(checkNotes(s3).some(x => x.id === 'drum-range'), 'drum key outside GM flagged');
   // truthful wording
-  ok(formatFindings(checkNotes(fixture())).startsWith('Checks of the written notes'), 'reported as checks of the notes');
+  ok(checkNotes(fixture()).every(f => typeof f.text === 'string' && f.text.length > 0), 'every finding carries its own words');
   // handoff carries findings
   const s4 = fixture();
   s4.tracks[0].notes.push({ tick: 240, duration: 480, pitch: 60, velocity: 90 });
@@ -691,22 +691,12 @@ function fixture() {
   tt.notes.push({ tick: 0, duration: 1, pitch: 60, velocity: 90 });
   const found = checkNotes(thin);
   ok(found.some(f => f.id === 'tiny-notes'), 'checks: a note under 30 ms is flagged');
-  ok(formatFindings(found).includes('- '), 'checks: findings are rendered one per line');
-  eq(formatFindings([]), 'Checks of the written notes: nothing to flag.', 'checks: nothing to flag is said plainly');
 
   // a part with no name is called "a part", and an empty part is flagged
   const unnamed = newSong({ bpm: 120 });
   addTrack(unnamed, {});
   ok(checkNotes(unnamed).some(f => f.text.includes('"a part" has no notes.')),
     'checks: an unnamed empty part is still named in the finding');
-
-  // shiftBeats: the whole song moves, and nothing lands before zero
-  const moved = fixture();
-  const firstTick = moved.tracks[0].notes[0].tick;
-  shiftBeats(moved, 1);
-  eq(moved.tracks[0].notes[0].tick, firstTick + moved.ticksPerBeat, 'shiftBeats: one beat moves every note');
-  shiftBeats(moved, -10);
-  eq(moved.tracks[0].notes[0].tick, 0, 'shiftBeats: a note cannot land before the start');
 
   // the aim promise: an edit function that reaches past the aim is refused,
   // both for a track nobody aimed at and for a beat nobody aimed at
