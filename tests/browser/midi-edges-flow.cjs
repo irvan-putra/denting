@@ -69,6 +69,14 @@ const notes=await (async()=>{
   const file=await dl.path();
   return fs.readFileSync(file,'utf8');
 })();
+// A drum pitch the percussion clef has no position for, next to one it does:
+// the score has to place both rather than leave the part undrawn.
+s=await importFixture('drum-unmapped');
+ok('a drum part with an unmapped pitch is imported', /Imported drum-unmapped\.mid: 1 parts/.test(s), s);
+const drumScore=await p.locator('#score').textContent();
+ok('the drum part is drawn even where its pitch has no staff position',
+   drumScore.length>0&&!drumScore.includes('could not be drawn'), drumScore.slice(0,120));
+
 // Files whose header or program changes are outside the ordinary shape: a header
 // longer than six bytes, a second program change on a channel that already has
 // one, and a program change on channel 10, which makes the track drums.
