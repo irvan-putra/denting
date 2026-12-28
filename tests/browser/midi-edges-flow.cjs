@@ -69,6 +69,15 @@ const notes=await (async()=>{
   const file=await dl.path();
   return fs.readFileSync(file,'utf8');
 })();
+// A transpose over a piece whose only part is drums leaves it alone: drum
+// pitches are sounds, not notes, so the guard has to say so rather than move them.
+const drumsBefore=await status();
+await p.locator('#request').fill('transpose up 1');
+await p.locator('#send').click();
+const drumsAfter=await answered(drumsBefore,'a transpose over a drum-only piece');
+ok('a transpose over a drum-only piece moves nothing and says the drums were left',
+   /Transposed 0 notes up 1 semitone/.test(drumsAfter)&&drumsAfter.includes('Drums left as they are'), drumsAfter);
+
 ok('the handover names the drum track as General MIDI channel 10',
    notes.includes('Drums (General MIDI, channel 10)'), notes.slice(0,400));
 const roundTrip=await exportedSong();
