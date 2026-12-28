@@ -33,7 +33,7 @@ jobs:
       - run: npm ci
       - name: Point the flows at the checkout
         run: ln -s "$GITHUB_WORKSPACE" "$HOME/denting"
-      # One Chrome, named here, for every flow in this job. 159.0.8154.58 is the build the figures
+      # One Chrome, named here, for every flow in this job. 159.0.8154.112 is the build the figures
       # in this branch's commit bodies were measured on; pinning it means the same source compiles
       # into the same ranges on the runner as on the box that measured them. Bump this in its own
       # change, and label the figures measured before it rather than comparing across it.
@@ -41,7 +41,7 @@ jobs:
         id: chrome
         uses: browser-actions/setup-chrome@v1
         with:
-          chrome-version: 159.0.8154.58
+          chrome-version: 159.0.8154.112
       - name: Point every flow at it
         run: |
           echo "CHROME_BIN=${{ steps.chrome.outputs.chrome-path }}" >> "$GITHUB_ENV"
