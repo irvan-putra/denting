@@ -70,6 +70,11 @@ ok('a louder plan over a beat range on an empty piece moves nothing and says whe
 await pastePlan('{"op":"tempo","bpm":90}');
 let emptyTempo=await applyPending();
 ok('a tempo plan applies on an empty piece', /Tempo set to 90 bpm/.test(emptyTempo), emptyTempo);
+// A plan naming a part on a piece that has no parts says so, rather than
+// listing an empty set of names.
+let emptyTrack=await pastePlan('{"op":"louder","track":"x"}');
+ok('a plan naming a part on a piece with no parts says there are none yet',
+   /No part named "x"/.test(emptyTrack)&&emptyTrack.includes('none yet'), emptyTrack);
 
 await p.locator('#loadExample').click();
 await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loaded'),null,{timeout:20000});
@@ -144,6 +149,17 @@ ok('a transpose plan moves notes three semitones up', /Transposed \d+ notes up 3
 await p.locator('#planInput').fill('{"op":"faster"}');
 await delay(150);
 ok('editing the plan turns Apply off again', await p.locator('#applyPlanBtn').isDisabled());
+
+// A plan that names a part the piece does not have is refused by name, and the
+// refusal lists the parts that are there, so a person can see the typo.
+let missingPart=await pastePlan('{"op":"louder","track":"no such part"}');
+ok('a plan naming a part that is not there is refused, and lists the parts',
+   /No part named "no such part"/.test(missingPart)&&missingPart.includes('Parts here'), missingPart);
+
+// A beat that is not a number is refused rather than coerced.
+let badBeat=await pastePlan('{"op":"louder","fromBeat":"soon"}');
+ok('a plan with a beat that is not a number is refused',
+   /fromBeat must be a number or null/.test(badBeat), badBeat);
 
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
