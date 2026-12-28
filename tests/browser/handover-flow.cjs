@@ -89,6 +89,22 @@ s=await answered(beforeExample,'loading the example over a piece');
 ok('loading the example over a piece asks before replacing it', asked, 'dialog shown: '+asked);
 
 ok('no page errors',errs.length===0,errs.join('|'));
+// A revision the app records itself carries no explanation: returning to an
+// earlier state. The handover lists the request without inventing one.
+const beforeChange=await status();
+await p.locator('#request').fill('make it louder');
+await p.locator('#send').click();
+await answered(beforeChange,'a change that makes a revision');
+const revs=await p.locator('#revisions button[data-rev]').count();
+if(revs>0){
+  await p.locator('#revisions button[data-rev]').first().click();
+  await delay(400);
+}
+const afterReturn = await downloadText('#exportHandoff','the handover after returning to an earlier state');
+ok('a revision with no explanation is listed without one',
+   afterReturn.includes('- "(state before returning)"')&&!afterReturn.includes('(state before returning)" ->'),
+   afterReturn.slice(Math.max(0,afterReturn.indexOf('How it got here'))));
+
 console.log(results.join('\n'));
 await cov.stop(p);
 cov.write('handover-flow');
