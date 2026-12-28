@@ -16,8 +16,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const totals = new Map();
+// Each navigation of a page is its own run of the same script, and V8 leaves a
+// range only for the branch a run did not take: a run that took the other side
+// leaves no range at all. Playwright hands back one entry per script URL with
+// the navigations already collapsed, so a flow that loads the page more than
+// once marks the boundary with mark() - collect what this navigation did,
+// start again for the next - and the runs stay apart for the merge to credit.
+const runs = new Map();
 
 async function start(page) {
+  await page.coverage.startJSCoverage({ resetOnNavigation: false });
+}
+
+// Collect what has happened since the last start, and start again. A flow that
+// navigates calls this after each load so the runs are kept apart.
+async function mark(page) {
+  const entries = await page.coverage.stopJSCoverage();
+  for (const entry of entries) addEntry(entry);
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
 }
 
@@ -34,6 +49,15 @@ function addEntry(entry) {
   if (!entry.url || !entry.url.startsWith('http')) return;
   const pathname = new URL(entry.url).pathname;
   if (!pathname.endsWith('.js')) return;
+  const thisRun = [];
+  for (const fn of entry.functions) {
+    for (const range of fn.ranges) {
+      thisRun.push({ startOffset: range.startOffset, endOffset: range.endOffset, count: range.count });
+    }
+  }
+  const runList = runs.get(pathname) || [];
+  runList.push(thisRun);
+  runs.set(pathname, runList);
   const previous = totals.get(pathname) || new Map();
   for (const fn of entry.functions) {
     for (const range of fn.ranges) {
@@ -44,27 +68,29 @@ function addEntry(entry) {
   totals.set(pathname, previous);
 }
 
+function buildReport() {
+  // One entry per navigation, so the merge can see what each run took.
+  const files = [];
+  for (const [pathname, navs] of runs) {
+    for (const ranges of navs) {
+      let covered = 0;
+      for (const r of ranges) if (r.count > 0) covered += 1;
+      files.push({ file: pathname, covered, total: ranges.length, ranges });
+    }
+  }
+  return { files };
+}
+
 function write(name) {
-  const files = [...totals.entries()].map(([pathname, ranges]) => {
-    let covered = 0;
-    for (const count of ranges.values()) if (count > 0) covered += 1;
-    return {
-      file: pathname,
-      covered,
-      total: ranges.size,
-      ranges: [...ranges.entries()].map(([key, count]) => {
-        const [startOffset, endOffset] = key.split('-').map(Number);
-        return { startOffset, endOffset, count };
-      }),
-    };
-  });
+  const report = buildReport();
+  const files = report.files;
   const covered = files.reduce((n, f) => n + f.covered, 0);
   const total = files.reduce((n, f) => n + f.total, 0);
   const out =
     process.env.COVERAGE_OUT || path.join(__dirname, '..', '..', `coverage-browser-${name}.json`);
-  fs.writeFileSync(out, JSON.stringify({ files }, null, 1));
+  fs.writeFileSync(out, JSON.stringify(report, null, 1));
   console.log(`browser coverage (${name}): ${files.length} scripts, ranges ${covered}/${total}`);
   for (const f of files) console.log(`  ${f.file} ${f.covered}/${f.total}`);
 }
 
-module.exports = { start, stop, write };
+module.exports = { start, stop, mark, write };

@@ -23,6 +23,7 @@ async function say(t){await p.locator('#request').fill(t);await p.locator('#send
 
 // A first visit: nothing kept, and it says so.
 await p.goto(BASE+'/?fresh=saved'+Date.now(),{waitUntil:'networkidle'});
+await cov.mark(p);
 ok('a first visit says it is ready', (await text('#status')).includes('Ready'), await text('#status'));
 ok('a first visit starts with the seeded fragments in the library',
    (await text('#libraryList')).includes('fragment'), await text('#libraryList'));
@@ -47,6 +48,7 @@ ok('a score that cannot be drawn says so',
 
 // The second visit: the same origin, no fresh parameter, state already saved.
 await p.goto(BASE+'/',{waitUntil:'networkidle'});
+await cov.mark(p);
 ok('a second visit says the piece from last time is still here',
    (await text('#status')).includes('still here'), await text('#status'));
 const revCount=await p.locator('#revisions button[data-rev]').count();
@@ -59,6 +61,7 @@ ok('restoring a revision answers in the status line', (await text('#status')).le
 // piece rather than failing to load.
 await p.evaluate(() => localStorage.setItem('denting.song.v1', '{not json'));
 await p.goto(BASE + '/', {waitUntil:'networkidle'});
+await cov.mark(p);
 ok('a saved piece that cannot be read starts fresh instead of failing',
    (await text('#status')).includes('Ready'), await text('#status'));
 
@@ -74,6 +77,7 @@ await p.evaluate(() => {
   localStorage.setItem('denting.song.v1', JSON.stringify(kept));
 });
 await p.goto(BASE + '/', {waitUntil:'networkidle'});
+await cov.mark(p);
 ok('a saved piece with no revision list still comes back',
    (await text('#status')).includes('still here'), await text('#status'));
 ok('and its revision list explains itself instead of failing',
