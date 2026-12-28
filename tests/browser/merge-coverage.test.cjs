@@ -120,4 +120,41 @@ check('a report with counts only is refused, not merged', () => {
   assert.throws(() => mergeReports([countsOnly]), /keeps counts only/);
 });
 
+// A ternary leaves a range only for the branch that was NOT taken. The branch
+// that was taken leaves no range at all - it is inside the enclosing range - so
+// two flows that take different sides of the same ternary each contribute the
+// other side at zero, and a merge by key keeps both zeros forever. The report
+// has to credit the side a flow took, and the only evidence for it is absence
+// of the range in a report whose enclosing range was entered.
+check('a branch one flow took is covered even though another flow reports it at zero', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [30, 40, 0]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].total, 3, 'the enclosing range and both branches');
+  assert.equal(
+    merged.files[0].covered,
+    3,
+    'both sides were taken, one by each flow; a merge by key alone reports 1'
+  );
+});
+
+// The guard on that rule: a report that never entered the enclosing range cannot
+// say anything about the branch, so its silence is not evidence of taking it.
+check('a flow that never entered the enclosing range does not credit a branch', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 0, total: 2, ranges: ranges([[0, 100, 0], [30, 40, 0]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].covered, 2, 'the enclosing range and the branch flow a took');
+  assert.equal(merged.files[0].total, 3);
+});
+
+// And a branch every report has at zero was never taken by anyone.
+check('a branch no flow took stays a gap', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 100, 1], [10, 20, 0]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.equal(merged.files[0].covered, 1);
+  assert.equal(merged.files[0].total, 2);
+});
+
 console.log(`merge-coverage: ${checks} checks passed`);

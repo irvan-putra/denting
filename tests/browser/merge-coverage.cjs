@@ -58,6 +58,35 @@ function mergeFile(entries) {
     const seen = enteredEndByStart.get(start);
     if (seen === undefined || end > seen) enteredEndByStart.set(start, end);
   }
+  // A ternary leaves a range only for the branch that was NOT taken: the branch
+  // that ran has no range of its own and is covered by the enclosing range. So a
+  // branch one flow took arrives as a zero from another flow that took the other
+  // side, and a merge by key would keep that zero forever. Absence of the range
+  // in a report is the evidence that the branch ran there, and it is only
+  // evidence when that same report entered a range enclosing the branch - a
+  // report that never reached the enclosing code has not taken either side and
+  // its silence says nothing.
+  const takenInSomeReport = (start, end) => {
+    for (const entry of entries) {
+      let enclosingEntered = false;
+      for (const range of entry.ranges) {
+        if (range.startOffset === start && range.endOffset === end) {
+          enclosingEntered = false;
+          break;
+        }
+        if (
+          range.count > 0 &&
+          range.startOffset <= start &&
+          range.endOffset >= end
+        ) {
+          enclosingEntered = true;
+        }
+      }
+      if (enclosingEntered) return true;
+    }
+    return false;
+  };
+
   let covered = 0;
   for (const [key, count] of ranges) {
     if (count > 0) {
@@ -66,7 +95,11 @@ function mergeFile(entries) {
     }
     const [start, end] = key.split('-').map(Number);
     const enteredEnd = enteredEndByStart.get(start);
-    if (enteredEnd !== undefined && enteredEnd >= end) covered += 1;
+    if (enteredEnd !== undefined && enteredEnd >= end) {
+      covered += 1;
+      continue;
+    }
+    if (takenInSomeReport(start, end)) covered += 1;
   }
   return {
     file: entries[0].file || entries[0].url,
