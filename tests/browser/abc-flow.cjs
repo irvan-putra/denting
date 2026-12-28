@@ -55,17 +55,23 @@ const cases=[
   ['a chord','[CEG]2 |',/Imported the pasted ABC: 1 parts, 3 notes/],
   ['a second tune in the same text','C D |\nX: 2\nT: second\nM: 4/4\nL: 1/4\nK: C\nE F |',/multiple tunes per text unsupported/],
   ['a tempo that is not a number','C D |',/unsupported tempo: fast/],
+  ['a drum position with no drum behind it','__DRUMS__',/unsupported drum position: \^c/],
   ['a text with no notes','',/That ABC has no notes in it/],
   ['more refusals than the message lists','X4 Y4 Z4 W4 V4 |',/unsupported token: X4.*and \d+ more/],
   ['a pitch past the end of MIDI','C,,,,,,,,,, |',/pitch out of MIDI range/],
   ['a chord left open','[CE |',/unclosed chord: \[CE/],
   ['a zero length','C0 |',/zero length in token: C0/],
   ['a fractional length','C1/2 |',/fractional lengths unsupported: C1\/2/],
+  ['a tie across a bar line','C2- | C2 |',/Imported the pasted ABC: 1 parts, 1 notes/],
+  ['a unit length changed inside the body','C D |\nL: 1/8\nE F |',/L: change inside body unsupported/],
+  ['a refusal longer than the message keeps','CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC |',/unsupported token: C{20,}\.\.\./],
 ];
 for (const [label, body, expect] of cases) {
   const text = label==='a tempo that is not a number'
     ? 'X: 1\nT: t\nM: 4/4\nL: 1/4\nQ: fast\nK: C\nC D |\n'
-    : (label==='a text with no notes' ? HEAD : HEAD + body + '\n');
+    : (label==='a drum position with no drum behind it'
+      ? 'X: 1\nT: t\nM: 4/4\nL: 1/4\nK: C\nV: 2 clef=perc\n^c ^g |\n'
+      : (label==='a text with no notes' ? HEAD : HEAD + body + '\n'));
   await p.locator('#abcInput').fill(text);
   await p.locator('#readAbc').click();
   await delay(300);
