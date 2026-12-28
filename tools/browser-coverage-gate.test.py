@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""The gate's own rules, tested like code.
+
+The rules are easy to get wrong in the same direction - a gap refused without saying why, a limit
+judged against a report that was never read - so they are pinned here rather than trusted to a
+careful reading.
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+GATE = pathlib.Path(__file__).with_name("browser-coverage-gate.py")
+checks = 0
+
+
+def check(name, fn):
+    fn()
+    global checks
+    checks += 1
+    print(f"PASS {name}")
+
+
+def run(report, limits, name="coverage-browser.json"):
+    """Run the gate over a report and a limits list, both written fresh for the case."""
+    work = pathlib.Path(tempfile.mkdtemp())
+    path = work / name
+    if report is not None:
+        path.write_text(json.dumps(report))
+    limits_path = work / "limits.json"
+    limits_path.write_text(json.dumps({"limits": limits}))
+    env = dict(os.environ, BROWSER_COVERAGE_LIMITS=str(limits_path))
+    done = subprocess.run(
+        [sys.executable, str(GATE), str(path)], capture_output=True, text=True, env=env
+    )
+    return done.returncode, done.stdout + done.stderr
+
+
+def file_entry(gaps, covered=1, total=2):
+    return {
+        "file": "/web/app.js",
+        "covered": covered,
+        "total": total,
+        "gaps": gaps,
+        "ranges": [{"startOffset": 0, "endOffset": 100, "count": 1}],
+    }
+
+
+# A gap is refused for a reason the merge decided, and that reason is what tells a reader whether
+# it is a real gap or a rule that refused too much.
+def a_gap_prints_its_decision():
+    code, out = run(
+        {"files": [file_entry([{"startOffset": 10, "endOffset": 20, "why": "the function around it never ran"}])]},
+        [],
+    )
+    assert code == 1, f"a gap has to fail the gate: {code} {out}"
+    assert "GAP at 10-20" in out, out
+    assert "the function around it never ran" in out, f"the decision is not printed: {out}"
+
+
+# A gap the merge did not explain is still refused, and no reason is invented for it.
+def a_gap_without_a_reason_is_still_refused():
+    code, out = run({"files": [file_entry([{"startOffset": 10, "endOffset": 20}])]}, [])
+    assert code == 1, f"{code} {out}"
+    assert "GAP at 10-20" in out, out
+    assert " - " not in out.split("GAP at 10-20")[1].split("\n")[0], f"a reason was invented: {out}"
+
+
+# A listed range that is covered now is a failure: an entry cannot outlive its reason.
+def a_listed_limit_that_is_covered_now_fails():
+    code, out = run(
+        {"files": [{"file": "/web/app.js", "covered": 2, "total": 2, "gaps": [], "ranges": []}]},
+        [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}],
+    )
+    assert code == 1, f"{code} {out}"
+    assert "delete that entry" in out, out
+
+
+check("a gap prints the decision that refused it", a_gap_prints_its_decision)
+check("a gap with no recorded reason is still refused", a_gap_without_a_reason_is_still_refused)
+check("a listed limit that is covered now fails", a_listed_limit_that_is_covered_now_fails)
+
+print(f"browser-coverage-gate: {checks} checks passed")

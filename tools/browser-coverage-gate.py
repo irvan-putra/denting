@@ -19,10 +19,15 @@ a gap that is not listed is a failure, and an entry is deleted the moment its ra
 reachable - so a listed range that is now covered fails too.
 """
 import json
+import os
 import pathlib
 import sys
 
-LIMITS = pathlib.Path(__file__).with_name("browser-coverage-limits.json")
+# The file the rule reads, overridable so the gate's own tests can hand it a list instead of the
+# repository's.
+LIMITS = pathlib.Path(
+    os.environ.get("BROWSER_COVERAGE_LIMITS") or pathlib.Path(__file__).with_name("browser-coverage-limits.json")
+)
 
 
 def load_limits():
@@ -70,7 +75,11 @@ def main(paths):
                 if key in limits:
                     print(f"    known limit at {gap['startOffset']}-{gap['endOffset']}: {limits[key]['why']}")
                 else:
-                    print(f"    GAP at {gap['startOffset']}-{gap['endOffset']}: not listed in the limits file")
+                    decided = gap.get("why")
+                    print(
+                        f"    GAP at {gap['startOffset']}-{gap['endOffset']}: not listed in the limits file"
+                        + (f" - {decided}" if decided else "")
+                    )
                     failures += 1
 
     for key, entry in limits.items():
