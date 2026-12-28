@@ -256,4 +256,19 @@ check('a branch at zero in the pass that ran its function says so', () => {
   );
 });
 
+// A branch of a module-scope expression cannot be credited, and this pins the blind spot so nobody
+// closes it by accident. A pass that loads the file enters the root and says nothing about a branch
+// it took; a branch no pass took is reported at zero everywhere. Absence under the root looks the
+// same in both - a pass silent about the range - so crediting it would credit the branch no pass
+// took as well, which is the false green this rule exists to prevent. web/app.js:420's boot
+// sentence is the live example: it stays a gap, and the rule is the thing that is limited, not the
+// code.
+check('a module-scope branch is a gap the rule cannot close', () => {
+  const a = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 1000, 1], [200, 260, 0]]) }]);
+  const b = report([{ file: '/web/app.js', covered: 1, total: 2, ranges: ranges([[0, 1000, 1], [200, 260, 0]]) }]);
+  const merged = mergeReports([a, b]);
+  assert.deepEqual(merged.files[0].gaps.map(g => [g.startOffset, g.endOffset]), [[200, 260]]);
+  assert.equal(merged.files[0].covered, 1);
+});
+
 console.log(`merge-coverage: ${checks} checks passed`);
