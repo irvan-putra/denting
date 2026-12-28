@@ -114,6 +114,21 @@ function mergeFile(entries, readFile = defaultReader) {
   // range reads zero even when the branch inside it ran.
   const takenInSomeReport = (start, end) => {
     let why = 'no pass entered the code around it';
+    // A pass that reports the branch itself at zero tells us nothing about the branch - unless it
+    // also entered the function around it, and then it tells us the branch never ran there. That is
+    // a gap of a different kind from code no pass reached at all, and the remedy differs: one wants
+    // a flow that takes the branch, the other a flow that reaches the function.
+    let branchNeverRan = null;
+    const enteredFunction = (entry, rootEnd) =>
+      entry.ranges.some(
+        (range) =>
+          range.startOffset <= start &&
+          range.endOffset >= end &&
+          !(range.startOffset === start && range.endOffset === end) &&
+          !(range.startOffset === 0 && range.endOffset === rootEnd) &&
+          range.count > 0 &&
+          startsAFunction(source, range.startOffset)
+      );
     for (const entry of entries) {
       let exact = false;
       let rootEnd = -1;
@@ -121,7 +136,12 @@ function mergeFile(entries, readFile = defaultReader) {
         if (range.startOffset === start && range.endOffset === end) exact = true;
         if (range.startOffset === 0 && range.endOffset > rootEnd) rootEnd = range.endOffset;
       }
-      if (exact) continue;
+      if (exact) {
+        if (enteredFunction(entry, rootEnd)) {
+          branchNeverRan = 'the branch itself never ran, in a pass that entered the function around it';
+        }
+        continue;
+      }
       const enclosing = entry.ranges
         .filter((range) =>
           range.startOffset <= start &&
@@ -138,7 +158,7 @@ function mergeFile(entries, readFile = defaultReader) {
         }
       }
     }
-    return { taken: false, why };
+    return { taken: false, why: branchNeverRan || why };
   };
 
   let covered = 0;

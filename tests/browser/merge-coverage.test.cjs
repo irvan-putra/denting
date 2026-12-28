@@ -241,4 +241,19 @@ check('a report from another commit is refused', () => {
   assert.equal(checkCommits([missing], head).length, 1, 'a report that does not say is caught');
 });
 
+
+// A pass that entered the function and still reports the branch at zero is the branch never having
+// run - not the function never having run. The two read the same in the figure and want different
+// work, so the gap has to say which it is.
+check('a branch at zero in the pass that ran its function says so', () => {
+  const a = report([{ file: '/web/app.js', covered: 2, total: 3, ranges: ranges([[0, 1000, 1], [180, 300, 1], [200, 260, 0]]) }]);
+  const merged = mergeReports([a], sourceWith({ functionAt: 180 }));
+  assert.equal(merged.files[0].covered, 2, 'the root and the function; the branch itself never ran');
+  assert.deepEqual(merged.files[0].gaps.map(g => [g.startOffset, g.endOffset]), [[200, 260]]);
+  assert.ok(
+    merged.files[0].gaps[0].why.includes('the branch itself never ran'),
+    merged.files[0].gaps[0].why
+  );
+});
+
 console.log(`merge-coverage: ${checks} checks passed`);
