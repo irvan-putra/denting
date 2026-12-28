@@ -1,5 +1,5 @@
 {
-  "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable. A fallback is not a limit: a person can reach one by typing nothing, loading a file or opening a saved piece, so those are driven. A guard whose only caller is a button carrying an id from the list it just rendered cannot be reached that way, and that is what this file lists.",
+  "rule": "Each entry is a range the browser provably cannot reach. A gap that is not listed here is a failure, and an entry is deleted the moment its range becomes reachable. A fallback is not a limit: a person can reach one by typing nothing, loading a file or opening a saved piece, so those are driven. A guard whose only caller is a button carrying an id from the list it just rendered cannot be reached that way, and that is what this file lists. Each entry names the routes that were tried to reach it and why each failed, and gives a caller and a proof that the code runs when it is called. The counts below are the figures at this commit; the gate prints both numbers on every run, so a limits list that outgrows the ordinary gaps shows up in the run rather than in a later reading.",
   "limits": [
     {
       "file": "/core/engine.js",
@@ -28,6 +28,128 @@
       "endOffset": 3861,
       "why": "interpret refuses a request that is empty once trimmed. Its only caller in the page is the composer, and the composer trims the same value and returns before it ever calls interpret, so a person can type nothing, spaces or a newline and interpret is still never given an empty request.",
       "callPath": "core/director.js:83 interpret <- web/app.js:169 (the composer's #send handler, which reads $('request').value.trim() at :164 and returns at :165 when it is empty). Proof it can run: tests/run.js:1118 calls interpret('', song) and asserts reason 'empty'."
+    },
+    {
+      "file": "/core/engine.js",
+      "startOffset": 3197,
+      "endOffset": 3288,
+      "why": "applyAimed re-checks that a transform left every note outside the aim exactly as it was, and refuses the edit when one moved. Every transform the app has keeps that promise, so the only way in is a transform that reaches past its aim - a defect in the code, not something a click or a file can produce.",
+      "callPath": "core/engine.js:87 applyAimed <- transpose :86 and scaleVelocity :95 <- core/director.js:196 (typed louder/softer) and :306 (plan louder/softer). Proof it runs when called: tests/run.js:714-720 drives a transform that reaches outside its aim and asserts this exact message.",
+      "routesTried": "A pasted plan with \"factor\": 5 is accepted and the factor ignored - the preview still reads velocity x1.25 - and a plan amount out of range is refused by applyPlan before any transform runs. Typed louder/softer/faster/slower all pass 1.25 or 0.8."
+    },
+    {
+      "file": "/core/engine.js",
+      "startOffset": 3877,
+      "endOffset": 3917,
+      "why": "scaleVelocity refuses a factor outside (0,4]. Both of its callers pass a literal - 1.25 for louder, 0.8 for softer - and nothing a person types or pastes becomes a factor.",
+      "callPath": "core/engine.js:95 scaleVelocity <- core/director.js:196 (the typed louder/softer branch) and :306 (the plan louder/softer branch). Proof it runs when called: tests/run.js:756 calls it with 0 and asserts 'velocity: bad factor'.",
+      "routesTried": "A pasted plan carrying \"factor\": 5, which the page accepts and ignores; the plan schema has no factor field at all."
+    },
+    {
+      "file": "/core/director.js",
+      "startOffset": 13496,
+      "endOffset": 13624,
+      "why": "applyPlan answers a plan whose op is \"none\" with an info message. The page intercepts that op itself, before applyPlan is called, so the branch needs a caller that skips the page's own check.",
+      "callPath": "core/director.js:276 applyPlan <- web/app.js:245 and :260, both reached only after web/app.js:238 has already answered a none plan. Proof it runs when called: tests/run.js:445 and :491 call applyPlan with op none and assert this message.",
+      "routesTried": "Pasting {\"op\":\"none\"} into the plan box: the page answers with its own note above the box and never calls applyPlan."
+    },
+    {
+      "file": "/core/director.js",
+      "startOffset": 15340,
+      "endOffset": 15345,
+      "why": "The tempo operations fall back to 120 bpm when a piece has no tempo map. Every piece the page can build has one: newSong sets it, the example carries one, and readSmf refuses a file whose conductor track sets no tempo.",
+      "callPath": "core/director.js:311 (the plan tempo path) and :205 (the typed path) <- web/app.js:245/260 and :169. Proof it runs when called: tests/run.js:1186-1190 empties a song's tempo map, applies a faster plan and asserts 'Tempo set to'.",
+      "routesTried": "Plans with bpm 0, with no bpm and with bpm \"fast\": each is refused by applyPlan's own bpm guard before setTempo runs, so the fallback is never read."
+    },
+    {
+      "file": "/core/library.js",
+      "startOffset": 3187,
+      "endOffset": 3243,
+      "why": "savePrompt refuses a prompt with no name or no text. The typed sentence 'prompt NAME: text' needs at least one character on each side of the colon, so it cannot produce either.",
+      "callPath": "core/library.js:69 savePrompt <- core/director.js:155 (the 'prompt NAME: text' branch). Proof it runs when called: tests/run.js:653 calls it with an empty name and asserts 'a saved prompt needs a name and text'.",
+      "routesTried": "Typing 'prompt foo:', 'prompt foo: ' and 'prompt : text': all three fall through to the assistant path, which is the answer the page gives."
+    },
+    {
+      "file": "/core/library.js",
+      "startOffset": 1434,
+      "endOffset": 1439,
+      "why": "insertFragment tolerates a song that carries no library at all. Every song the page can make has one: newSong sets an empty list, an import keeps the list and seeds it when it is empty, and the example copies it.",
+      "callPath": "core/library.js:31 insertFragment <- core/director.js:146 (the 'insert X at beat N' branch). Proof it runs when called: tests/run.js's library block deletes a song's library, inserts into it and asserts 'no fragment named'.",
+      "routesTried": "Importing a file leaves the library in place and seeds it when empty, so no import produces a song without one; nothing typed removes a library."
+    },
+    {
+      "file": "/core/library.js",
+      "startOffset": 2181,
+      "endOffset": 2203,
+      "why": "insertFragment looks a part up by name only when its caller passes one. Its only caller passes none: the 'insert X at beat N' sentence has no part clause.",
+      "callPath": "core/library.js:31 insertFragment(song, name, atBeat, trackName) <- core/director.js:146, which passes three arguments. Proof it runs when called: tests/run.js:635 calls it with 'lead' and asserts the named part is created.",
+      "routesTried": "Typing 'insert refrain at beat 4 on the lead': the sentence's pattern stops at the beat number, so the words after it are not read as a part name."
+    },
+    {
+      "file": "/core/library.js",
+      "startOffset": 3283,
+      "endOffset": 3288,
+      "why": "savePrompt tolerates a song that carries no library. The page cannot produce one: every piece it builds or loads has a list, and an import seeds one when it is empty.",
+      "callPath": "core/library.js:70 savePrompt <- core/director.js:155. Proof it runs when called: tests/run.js's library block deletes a song's library, saves a prompt into it and asserts the listing.",
+      "routesTried": "Importing a file keeps and seeds the library, so the piece a person can reach always has one."
+    },
+    {
+      "file": "/web/app.js",
+      "startOffset": 12301,
+      "endOffset": 12306,
+      "why": "Loading the example takes the current piece's library over, tolerating a piece with none. The page's piece always has one: it is seeded at startup and an import keeps and seeds it.",
+      "callPath": "web/app.js:288 inside loadExample <- the #loadExample button at :281. Proof it runs when called: the same expression one handler over, web/app.js:305 in the import handler, runs on every import the flows drive.",
+      "routesTried": "Importing first and then loading the example: the import leaves a seeded library, so the tolerant branch is not taken."
+    },
+    {
+      "file": "/web/app.js",
+      "startOffset": 12353,
+      "endOffset": 12373,
+      "why": "The example seeds its own library only when the piece it replaces had none, and the page cannot reach that state: the piece is seeded at startup and an import seeds it when it is empty.",
+      "callPath": "web/app.js:289 inside loadExample <- the #loadExample button at :281. Proof it runs when called: the same call with the same argument shape runs in the import handler at :307 on every import into an empty page.",
+      "routesTried": "Importing a file into a fresh page and then loading the example, which is the closest route: the import seeds the library first, so the example finds one."
+    },
+    {
+      "file": "/core/smf.js",
+      "startOffset": 431,
+      "endOffset": 474,
+      "why": "vlq refuses a value that is not a non-negative integer. It encodes only values the writer computes from a piece's ticks, every one of them a rounded non-negative integer, and the reader parses files with its own reader rather than this function.",
+      "callPath": "core/smf.js:9 vlq <- writeSmf, which encodes each event's delta ticks. Proof it runs when called: tests/run.js:1384 calls vlq(-1) and asserts 'vlq: bad value -1'.",
+      "routesTried": "No file reaches it - a malformed file is read by the reader's own variable-length parser, and the flows import the malformed fixtures to prove that."
+    },
+    {
+      "file": "/web/app.js",
+      "startOffset": 7603,
+      "endOffset": 7622,
+      "why": "The log falls back to '(nothing done)' when a result carries neither an explanation nor a message. interpret's only such return is its empty-request guard, and the composer stops an empty request before interpret is called.",
+      "callPath": "web/app.js:179 (the log line) <- web/app.js:169 interpret. Proof it runs when called: every send writes this line, and tests/run.js:1118-1119 show the only result with neither field is the empty one.",
+      "routesTried": "Typing nothing, spaces and a newline: the composer trims and returns at :165, which is the limit already recorded above."
+    },
+    {
+      "file": "/web/app.js",
+      "ranges": [
+        {
+          "startOffset": 874,
+          "endOffset": 899
+        },
+        {
+          "startOffset": 17273,
+          "endOffset": 17317
+        },
+        {
+          "startOffset": 17318,
+          "endOffset": 17371
+        }
+      ],
+      "why": "A top-level expression under the file root. The browser runs it on every load and V8 still leaves it at zero unless a top-level branch no pass takes is credited too, which is the shape already pinned in a test and in cetakan's README.",
+      "callPath": "web/app.js:16 (the piece is built from load() || seedLibrary(newSong())) and :420 (the greeting's two branches), both module scope. Proof it runs: both expressions run on every load - the greeting is the page's first status line, and the piece exists before the first render.",
+      "routesTried": "Every flow loads the page, both branches of the greeting are taken across the flows (a fresh page and a page with a saved piece), and neither can be credited."
     }
-  ]
+  ],
+  "counts": {
+    "rangesCreditedAsLimits": 19,
+    "ordinaryGaps": 5,
+    "asOf": "the commit that carries this file",
+    "note": "The gate prints both numbers every run. The five ordinary gaps are the two seeds ranges, the handoff zero average, the plan brief's placeholder and model.addTrack."
+  }
 }

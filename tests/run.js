@@ -660,6 +660,16 @@ function fixture() {
   eq(listLibrary(fixture()), [], 'library: a song with no library lists nothing');
   ok(listLibrary(song).some(l => l.startsWith('fragment "head"')), 'library: fragments are listed with their note count');
 
+  // The tolerant branches: a song that carries no library list at all, which no
+  // page piece does. These are what the limits file records for those ranges.
+  const noLib = newSong({});
+  delete noLib.libraryRefs;
+  threw = '';
+  try { insertFragment(noLib, 'nope', 1); } catch (e) { threw = e.message; }
+  eq(threw, 'no fragment named "nope"', 'library: inserting into a song with no library list says which fragment is missing');
+  savePrompt(noLib, 'warm', 'start warm and slow');
+  eq(noLib.libraryRefs.length, 1, 'library: a prompt saves into a song that had no library list');
+
   // seedLibrary: a song with no library, and one that already carries seeds
   const seeded = seedLibrary(newSong({}));
   eq(seeded.libraryRefs.length, SEEDS.length, 'seeds: a fresh song gets the whole library');

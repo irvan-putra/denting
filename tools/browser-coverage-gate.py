@@ -40,7 +40,10 @@ def load_limits():
     data = json.loads(LIMITS.read_text())
     listed = {}
     for entry in data.get("limits", []):
-        listed[(entry["file"], entry["startOffset"], entry["endOffset"])] = entry
+        # An entry may name one range or several: the module-scope shapes all
+        # share one reason, and one entry keeps that reason in one place.
+        for r in entry.get("ranges") or [{"startOffset": entry["startOffset"], "endOffset": entry["endOffset"]}]:
+            listed[(entry["file"], r["startOffset"], r["endOffset"])] = entry
     return listed
 
 
@@ -55,6 +58,8 @@ def main(paths):
 
     limits = load_limits()
     seen = set()
+    credited = 0
+    ordinary = 0
     failures = 0
     total_files = 0
     reports_read = 0
@@ -79,8 +84,10 @@ def main(paths):
                 key = (name_of(entry), gap["startOffset"], gap["endOffset"])
                 seen.add(key)
                 if key in limits:
+                    credited += 1
                     print(f"    known limit at {gap['startOffset']}-{gap['endOffset']}: {limits[key]['why']}")
                 else:
+                    ordinary += 1
                     decided = gap.get("why")
                     print(
                         f"    GAP at {gap['startOffset']}-{gap['endOffset']}: not listed in the limits file"
@@ -96,12 +103,18 @@ def main(paths):
             )
             failures += 1
 
+    # Both numbers every run, so a limits list that outgrows the ordinary gaps is
+    # visible in the run itself rather than in a later reading of the file.
+    print(
+        f"browser coverage gate: {credited} range(s) credited as limits, "
+        f"{ordinary} ordinary gap(s) remain"
+    )
     if failures:
         print(f"browser coverage gate: {failures} gap(s); every range has to be covered")
         return 1
     print(
         f"browser coverage gate: {total_files} files, every range covered except the "
-        f"{len(limits)} written limit(s)"
+        f"{credited} written limit range(s)"
     )
     return 0
 

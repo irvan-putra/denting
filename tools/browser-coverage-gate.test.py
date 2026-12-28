@@ -91,9 +91,33 @@ def a_missing_report_does_not_judge_the_limits_file():
     assert "delete that entry" not in out, f"a valid limit was called stale: {out}"
 
 
+# The two numbers print on every run, so a limits list that outgrows the ordinary gaps is visible
+# in the run itself rather than in a later reading of the file.
+def the_two_numbers_print_every_run():
+    code, out = run(
+        {"files": [file_entry([{"startOffset": 10, "endOffset": 20}, {"startOffset": 30, "endOffset": 40}])]},
+        [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}],
+    )
+    assert code == 1, f"{code} {out}"
+    assert "1 range(s) credited as limits, 1 ordinary gap(s) remain" in out, out
+
+
+# One entry can cover several ranges, which is how the module-scope shapes share one reason.
+def one_entry_can_cover_several_ranges():
+    code, out = run(
+        {"files": [file_entry([{"startOffset": 10, "endOffset": 20}, {"startOffset": 30, "endOffset": 40}])]},
+        [{"file": "/web/app.js", "ranges": [{"startOffset": 10, "endOffset": 20},
+                                            {"startOffset": 30, "endOffset": 40}], "why": "module scope"}],
+    )
+    assert code == 0, f"{code} {out}"
+    assert "2 range(s) credited as limits, 0 ordinary gap(s) remain" in out, out
+
+
 check("a gap prints the decision that refused it", a_gap_prints_its_decision)
 check("a gap with no recorded reason is still refused", a_gap_without_a_reason_is_still_refused)
 check("a listed limit that is covered now fails", a_listed_limit_that_is_covered_now_fails)
 check("a missing report does not judge the limits file", a_missing_report_does_not_judge_the_limits_file)
+check("the two numbers print every run", the_two_numbers_print_every_run)
+check("one entry can cover several ranges", one_entry_can_cover_several_ranges)
 
 print(f"browser-coverage-gate: {checks} checks passed")
