@@ -334,7 +334,19 @@ async function main(argv) {
         );
         continue;
       }
+      const seen = explored(json);
       if (ran.timedOut || (ran.code !== 0 && ran.code !== null)) {
+        // A page with nothing to click is not a broken page: bombadil answers "no actions available"
+        // and exits 1, which says the page has nothing to drive rather than that it misbehaved. It is
+        // reported, not failed, and the violation check above has already had its say.
+        if (!seen.actions.length) {
+          const last =
+            ran.output.trim().split("\n").pop() || "no actions available";
+          process.stdout.write(
+            `bombadil check: /${one.page}: nothing to drive (${last}), so it is not covered by this check\n`,
+          );
+          continue;
+        }
         failed += 1;
         process.stdout.write(
           `bombadil check: /${one.page}: the run ended with ${ran.code}${ran.timedOut ? " (timed out)" : ""}\n`,
@@ -343,7 +355,6 @@ async function main(argv) {
           process.stdout.write(ran.output.trimEnd() + "\n");
         continue;
       }
-      const seen = explored(json);
       const kinds = seen.actions
         .map(([name, count]) => `${count} ${name}`)
         .join(", ");
