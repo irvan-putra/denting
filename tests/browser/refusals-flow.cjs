@@ -128,6 +128,14 @@ async function exportedNotes(){
 
 s=await importFixture('zero-length-note');
 ok('a note that ends where it starts is imported, not refused', /Imported .*: 1 parts/.test(s), s);
+// A fragment that was never saved is refused by the name that is missing, and
+// the music does not move.
+const beforeMissing=await exportedNotes();
+s=await say('insert nosuch at beat 4');
+ok('inserting a fragment that was never saved is refused by name',
+   s.includes('nothing was changed')&&s.includes('no fragment named "nosuch"'), s);
+ok('a refused insert adds no notes', (await exportedNotes()).length===beforeMissing.length, String(beforeMissing.length));
+
 let notes=await exportedNotes();
 ok('the note that ended where it started has a one-tick duration',
    notes.length===1&&notes[0].duration===1&&notes[0].pitch===60&&notes[0].tick===0, JSON.stringify(notes));
