@@ -18,6 +18,15 @@ let server=null;
 if(BASE.includes('127.0.0.1')){server=spawn('python3',['-m','http.server','8151','--bind','127.0.0.1'],{cwd:process.env.HOME+'/denting',stdio:'ignore'});await delay(900);}
 const b=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox','--autoplay-policy=no-user-gesture-required'],headless:true});
 const p=await (await b.newContext({viewport:{width:1200,height:1000},acceptDownloads:true})).newPage();
+// The page releases the object URL an export creates five seconds later, and
+// says nothing about it. Watching createObjectURL and revokeObjectURL is how the
+// flow can see that happen rather than timing a silence.
+await p.addInitScript(()=>{
+  window.__urls={created:[],revoked:[]};
+  const create=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
+  URL.createObjectURL=b=>{const u=create(b);window.__urls.created.push(u);return u;};
+  URL.revokeObjectURL=u=>{window.__urls.revoked.push(u);return revoke(u);};
+});
 await cov.start(p);
 const errs=[];p.on('pageerror',e=>errs.push(e.message));
 const results=[];const ok=(n,c,x='')=>results.push((c?'PASS':'FAIL')+' '+n+(x?' :: '+x:''));
@@ -90,6 +99,17 @@ const firstTrack=await (async()=>{
 })();
 ok('the exported file carries the purpose that was typed',
    JSON.stringify(firstTrack).includes('a test piece for the coverage run'), JSON.stringify(firstTrack).slice(0,300));
+
+// The last export's object URL is released by the page's own timer, five seconds
+// after it was made - not held for the life of the page.
+try{
+  await p.waitForFunction(()=>window.__urls&&window.__urls.created.length>0&&
+    window.__urls.revoked.includes(window.__urls.created[window.__urls.created.length-1]),
+    null,{timeout:12000});
+}catch(e){/* reported below */}
+const urls=await p.evaluate(()=>({created:window.__urls.created.length,revoked:window.__urls.revoked.length}));
+ok('the object URL an export creates is released by the page\'s timer',
+   urls.created>0&&urls.revoked===urls.created, JSON.stringify(urls));
 
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
