@@ -1,7 +1,7 @@
 name: browser coverage
 
 # The playwright flows, run in CI and measured. tests/browser/coverage.cjs switches V8 coverage on
-# inside each flow that already drives the page, so these are the same six flows a person runs by
+# inside each flow that already drives the page, so these are the same flows a person runs by
 # hand; until now no job ran any of them, and every figure they report was a number from a
 # terminal.
 #
@@ -136,13 +136,25 @@ jobs:
       - name: midi edges flow
         if: always()
         run: node tests/browser/midi-edges-flow.cjs http://127.0.0.1:8151
+      # ABC in, the route a person takes: a tune pasted, a .abc file opened, a
+      # text that does not read refused by name with the piece left alone, and
+      # the imported piece then edited and played like any other.
+      - name: abc flow
+        if: always()
+        run: node tests/browser/abc-flow.cjs http://127.0.0.1:8152
+      # ABC in at the edges: one paste per shape the reader handles or refuses -
+      # ties, chords, a percussion staff, a note below the piano, a second tune,
+      # a field line in the middle of the notes.
+      - name: abc edges
+        if: always()
+        run: node tests/browser/abc-edges.cjs http://127.0.0.1:8153
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
         # merged as if counts were ranges.
         run: node tests/browser/merge-coverage.test.cjs
-      - name: Merge the six flows into one figure
-        # Six journeys, six sets of lines: the figure worth gating is their union, which is why the
+      - name: Merge the flows into one figure
+        # Every journey its own set of lines: the figure worth gating is their union, which is why the
         # reports keep every range rather than only the counts. Vendor code is kept out of the gated
         # figure and reported beside it - a gate that demands every range of a minified third-party
         # bundle is measuring the vendor's completeness, not ours.
@@ -164,7 +176,9 @@ jobs:
             coverage-browser-playback-flow.json \
             coverage-browser-library-flow.json \
             coverage-browser-clipboard-flow.json \
-            coverage-browser-midi-edges-flow.json
+            coverage-browser-midi-edges-flow.json \
+            coverage-browser-abc-flow.json \
+            coverage-browser-abc-edges.json
       - name: The gate's own rules
         # The gate refuses, prints and judges a limits file, and each of those is a rule that can be
         # wrong in the direction that reads green. Test them before trusting the run they judge.

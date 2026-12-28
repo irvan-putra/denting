@@ -24,6 +24,8 @@ Run any suite against a local checkout or the deployed site:
     node tests/browser/assistant-bridge.cjs http://127.0.0.1:8130
     node tests/browser/fresh-aim.cjs http://127.0.0.1:8131
     node tests/browser/player-timeline.cjs https://vanipy.com/denting
+    node tests/browser/abc-flow.cjs http://127.0.0.1:8152
+    node tests/browser/abc-edges.cjs http://127.0.0.1:8153
 
 - `guide-flow.cjs` (14 assertions): the whole guided first-song flow,
   including bridge plan check/apply and a real .mid export download.
@@ -41,6 +43,17 @@ Run any suite against a local checkout or the deployed site:
 - `fresh-aim.cjs` (5 assertions): a fresh load has empty aim boxes, the
   example load keeps them empty, a whole-piece edit touches every note,
   and an explicitly typed aim still scopes the edit.
+- `abc-flow.cjs` (18 assertions): a tune pasted and a `.abc` file opened
+  through the button, the imported piece edited and played, a text that does
+  not read refused by name with the piece left alone, an empty box, a `.mid`
+  opened as ABC, a cancelled picker, and an import into a piece saved before
+  the library existed.
+- `abc-edges.cjs` (28 assertions): one paste per shape the reader handles or
+  refuses - accidentals, octave marks, chords, ties, a percussion voice, two
+  melodic voices, more parts than MIDI has channels, a note below the piano,
+  a fractional or zero length, an open or empty chord, a second tune, a metre
+  or tempo it cannot read, a field line in the notes, and a token too long to
+  quote back whole.
 - `score-chords.cjs` (6 assertions): the dense-harmony Epic export
   renders its score with no error box and its ABC text carries the tied
   chord segments of v0.4.19; the clean example still renders; saves

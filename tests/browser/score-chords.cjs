@@ -24,7 +24,7 @@ await cov.start(p);
   const results = []; const ok = (n, c, x = '') => results.push((c ? 'PASS' : 'FAIL') + ' ' + n + (x ? ' :: ' + x : ''));
 
   await p.goto(BASE + '/?fresh=chords' + Date.now(), {waitUntil: 'networkidle'});
-  ok('version is 0.4.19', (await p.locator('body').textContent()).includes('v0.4.19'));
+  ok('version is 0.4.20', (await p.locator('body').textContent()).includes('v0.4.20'));
 
   // dense harmony: Yoga's Epic export, uploaded through the real control
   await p.locator('#import').setInputFiles(process.env.HOME + '/denting/files/balonku/Balonku-Ada-Lima-Epic-Version.mid');
