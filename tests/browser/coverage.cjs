@@ -68,6 +68,21 @@ function addEntry(entry) {
   totals.set(pathname, previous);
 }
 
+// The commit the report was collected at. The merge reads the working tree's
+// source to decide a branch, so it has to be the same source the flows ran
+// against; a report that does not say which commit it came from cannot be
+// merged honestly.
+function commitOf() {
+  try {
+    return require('node:child_process')
+      .execSync('git rev-parse HEAD', { cwd: path.join(__dirname, '..', '..') })
+      .toString()
+      .trim();
+  } catch (e) {
+    return null;
+  }
+}
+
 function buildReport() {
   // One entry per navigation, so the merge can see what each run took.
   const files = [];
@@ -78,7 +93,7 @@ function buildReport() {
       files.push({ file: pathname, covered, total: ranges.length, ranges });
     }
   }
-  return { files };
+  return { files, commit: commitOf() };
 }
 
 function write(name) {

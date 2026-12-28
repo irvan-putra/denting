@@ -5,7 +5,7 @@
 'use strict';
 
 const assert = require('node:assert');
-const { mergeReports, isVendor } = require('./merge-coverage.cjs');
+const { mergeReports, isVendor, checkCommits } = require('./merge-coverage.cjs');
 
 function report(entries) {
   return { files: entries };
@@ -155,6 +155,18 @@ check('a branch no flow took stays a gap', () => {
   const merged = mergeReports([a, b]);
   assert.equal(merged.files[0].covered, 1);
   assert.equal(merged.files[0].total, 2);
+});
+
+// The merge decides a branch by reading the source of this checkout, so a report
+// collected at another commit would be decided against source it never ran.
+check('a report from another commit is refused', () => {
+  const head = 'a'.repeat(40);
+  const same = { commit: head, files: [] };
+  const other = { commit: 'b'.repeat(40), files: [] };
+  const missing = { files: [] };
+  assert.deepEqual(checkCommits([same], head), [], 'a report from this commit is fine');
+  assert.equal(checkCommits([same, other], head).length, 1, 'one report from elsewhere is caught');
+  assert.equal(checkCommits([missing], head).length, 1, 'a report that does not say is caught');
 });
 
 console.log(`merge-coverage: ${checks} checks passed`);

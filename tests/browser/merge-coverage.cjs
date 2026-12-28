@@ -148,12 +148,47 @@ function totalsOf(files) {
   );
 }
 
+// A report names the commit it was collected at. The merge reads the source of
+// this checkout to decide branches, so a report from another commit would be
+// decided against source it never ran - quietly wrong, which is the one thing
+// this gate exists to prevent.
+function checkCommits(reports, head) {
+  const wrong = [];
+  for (const report of reports) {
+    const commit = report.commit;
+    if (!commit || commit !== head) wrong.push({ commit: commit || '(none)', at: head });
+  }
+  return wrong;
+}
+
+function headCommit() {
+  try {
+    return require('node:child_process')
+      .execSync('git rev-parse HEAD', { cwd: path.join(__dirname, '..', '..') })
+      .toString()
+      .trim();
+  } catch (e) {
+    return null;
+  }
+}
+
 function main(argv) {
   if (argv.length === 0) {
     console.error('merge-coverage: no reports named, so nothing was merged');
     return 1;
   }
   const reports = argv.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+  const head = headCommit();
+  const wrong = checkCommits(reports, head);
+  if (wrong.length) {
+    console.error(
+      `merge-coverage: ${wrong.length} of ${reports.length} reports were not collected at this ` +
+        `commit (${head || 'unknown'}); merging them would decide their branches against source ` +
+        'they never ran. Re-run the flows in this checkout.'
+    );
+    for (const w of wrong) console.error(`  collected at ${w.commit}`);
+    return 1;
+  }
   const merged = mergeReports(reports);
   const own = totalsOf(merged.files);
   const vendor = totalsOf(merged.vendor);
@@ -170,4 +205,4 @@ if (require.main === module) {
   process.exit(main(process.argv.slice(2)));
 }
 
-module.exports = { mergeReports, mergeFile, isVendor, totalsOf };
+module.exports = { mergeReports, mergeFile, isVendor, totalsOf, checkCommits };
