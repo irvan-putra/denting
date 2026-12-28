@@ -69,6 +69,25 @@ const notes=await (async()=>{
   const file=await dl.path();
   return fs.readFileSync(file,'utf8');
 })();
+// Files whose header or program changes are outside the ordinary shape: a header
+// longer than six bytes, a second program change on a channel that already has
+// one, and a program change on channel 10, which makes the track drums.
+s=await importFixture('header-extra');
+ok('a header longer than six bytes is skipped rather than refused',
+   /Imported header-extra\.mid: 1 parts/.test(s), s);
+s=await importFixture('two-programs');
+ok('a second program change on one channel is kept as an event, not applied',
+   /Imported two-programs\.mid: 1 parts/.test(s), s);
+s=await importFixture('program-on-drums');
+ok('a program change on channel 10 makes the track drums',
+   /Imported program-on-drums\.mid: 1 parts/.test(s), s);
+const drumsHandover=await (async()=>{
+  const [dl]=await Promise.all([p.waitForEvent('download',{timeout:10000}),p.locator('#exportHandoff').click()]);
+  return fs.readFileSync(await dl.path(),'utf8');
+})();
+ok('the handover of that file names the drum track',
+   drumsHandover.includes('Drums (General MIDI, channel 10)'), drumsHandover.slice(0,300));
+
 // The brief of a drum-only piece names its part as drums rather than as an
 // instrument, which is the other half of the same sentence.
 await p.locator('#request').fill('make it louder');
