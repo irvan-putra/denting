@@ -21,6 +21,13 @@
       "endOffset": 6464,
       "why": "restoreRevision refuses an id that is not in the piece's revisions. Its only caller is the 'return here' button, and that button's id comes from the list of revisions rendered a moment earlier - the id always names one that exists.",
       "callPath": "core/engine.js:164 restoreRevision <- web/app.js:131-135 (the button's onclick, with the id from r.id in the list above). Proof it can run: tests/run.js:760 calls it with 'nope' and asserts 'no revision nope'. Tested from the page: a double click and a click on a detached button after the list re-rendered both restore a real revision, with no page error."
+    },
+    {
+      "file": "/core/director.js",
+      "startOffset": 3818,
+      "endOffset": 3861,
+      "why": "interpret refuses a request that is empty once trimmed. Its only caller in the page is the composer, and the composer trims the same value and returns before it ever calls interpret, so a person can type nothing, spaces or a newline and interpret is still never given an empty request.",
+      "callPath": "core/director.js:83 interpret <- web/app.js:169 (the composer's #send handler, which reads $('request').value.trim() at :164 and returns at :165 when it is empty). Proof it can run: tests/run.js:1118 calls interpret('', song) and asserts reason 'empty'."
     }
   ]
 }
