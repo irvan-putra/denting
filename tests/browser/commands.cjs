@@ -162,6 +162,45 @@ ok('a file input with no file changes nothing',
    ((await p.locator('#status').textContent())||'')===beforeImport,
    (await p.locator('#status').textContent())||'');
 
+// The guards that stop an edit landing while the example is loading. The page
+// disables the controls, so a click cannot reach them - but a dispatched event
+// fires the listener anyway, which is exactly the case the guards exist for.
+const beforeBusy=(await p.locator('#status').textContent())||'';
+await p.route('**/files/balonku/*.mid',async r=>{
+  await new Promise(res=>setTimeout(res,1500));
+  await r.fulfill({status:404,body:'slow no'});
+});
+p.once('dialog',async d=>{await d.accept();});
+await p.locator('#loadExample').click();
+await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Loading the Balonku example'),null,{timeout:5000});
+await p.locator('#request').evaluate(el=>{el.value='mark beat 3: typed while loading';});
+await p.locator('#send').evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,beforeBusy,{timeout:8000});}
+catch(e){throw new Error('a dispatched send while loading was not answered');}
+await delay(150);
+s=(await p.locator('#status').textContent())||'';
+ok('a send dispatched while the example loads is refused, not applied',
+   s.includes('Still loading the example; that request was not sent'), s);
+const whileBusy=(await p.locator('#status').textContent())||'';
+await p.locator('#loadExample').evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+await delay(300);
+ok('a second load dispatched while loading does nothing',
+   ((await p.locator('#status').textContent())||'')===whileBusy,
+   (await p.locator('#status').textContent())||'');
+await p.unroute('**/files/balonku/*.mid');
+// The slow fetch lands after the unroute, so wait for its own answer before
+// reading the status again - otherwise the next check reads that change.
+await p.waitForFunction(()=>/Could not load the example|Loaded Balonku/.test(document.querySelector('#status').textContent),null,{timeout:15000});
+
+// The plan-apply handler with nothing checked: the button is disabled, and a
+// dispatched event is the only way the guard is ever entered.
+const beforeApply=(await p.locator('#status').textContent())||'';
+await p.locator('#applyPlanBtn').evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+await delay(400);
+ok('applying with no checked plan does nothing',
+   ((await p.locator('#status').textContent())||'')===beforeApply,
+   (await p.locator('#status').textContent())||'');
+
 // A download that fails is reported as a failure and leaves the piece alone,
 // rather than reading as a load that did nothing.
 const overviewBefore=(await p.locator('#overview').textContent())||'';
