@@ -162,6 +162,23 @@ ok('a file input with no file changes nothing',
    ((await p.locator('#status').textContent())||'')===beforeImport,
    (await p.locator('#status').textContent())||'');
 
+// A download that fails is reported as a failure and leaves the piece alone,
+// rather than reading as a load that did nothing.
+const overviewBefore=(await p.locator('#overview').textContent())||'';
+const beforeFail=(await p.locator('#status').textContent())||'';
+await p.route('**/files/balonku/*.mid',r=>r.fulfill({status:404,body:'not here'}));
+p.once('dialog',async d=>{await d.accept();});
+await p.locator('#loadExample').click();
+try{await p.waitForFunction(b=>document.querySelector('#status').textContent!==b,beforeFail,{timeout:15000});}
+catch(e){throw new Error('a failed example download was not reported');}
+await delay(300);
+s=(await p.locator('#status').textContent())||'';
+ok('a failed example download is reported with its status', /Could not load the example: download failed: 404/.test(s), s);
+ok('a failed example download leaves the piece as it was',
+   ((await p.locator('#overview').textContent())||'')===overviewBefore,
+   (await p.locator('#overview').textContent())||'');
+await p.unroute('**/files/balonku/*.mid');
+
 ok('no page errors',errs.length===0,errs.join('|'));
 console.log(results.join('\n'));
 await cov.stop(p);
