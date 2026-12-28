@@ -1,14 +1,15 @@
 // denting web app: local-first direction of a piece of music.
-import { readSmf, writeSmf } from '../core/smf.js?v=0.4.19';
-import { newSong, tickToBeat, tickToSeconds, secondsToTick, songEndTick, GM_PROGRAMS, GM_DRUMS } from '../core/model.js?v=0.4.19';
-import { checkpoint, restoreRevision, snapshot, restore } from '../core/engine.js?v=0.4.19';
-import { handoffDocument } from '../core/handoff.js?v=0.4.19';
-import { interpret, planBrief, applyPlan } from '../core/director.js?v=0.4.19';
-import { listLibrary } from '../core/library.js?v=0.4.19';
-import { seedLibrary } from '../core/seeds.js?v=0.4.19';
-import { checkNotes } from '../core/checks.js?v=0.4.19';
-import { songToAbcTunes } from '../core/abc.js?v=0.4.19';
-import { startGuide } from './guide.js?v=0.4.19';
+import { readSmf, writeSmf } from '../core/smf.js?v=0.4.20';
+import { newSong, tickToBeat, tickToSeconds, secondsToTick, songEndTick, GM_PROGRAMS, GM_DRUMS } from '../core/model.js?v=0.4.20';
+import { checkpoint, restoreRevision, snapshot, restore } from '../core/engine.js?v=0.4.20';
+import { handoffDocument } from '../core/handoff.js?v=0.4.20';
+import { interpret, planBrief, applyPlan } from '../core/director.js?v=0.4.20';
+import { listLibrary } from '../core/library.js?v=0.4.20';
+import { seedLibrary } from '../core/seeds.js?v=0.4.20';
+import { checkNotes } from '../core/checks.js?v=0.4.20';
+import { songToAbcTunes } from '../core/abc.js?v=0.4.20';
+import { abcToPiece } from '../core/abc-import.js?v=0.4.20';
+import { startGuide } from './guide.js?v=0.4.20';
 
 const STORE_KEY = 'denting.song.v1';
 const $ = id => document.getElementById(id);
@@ -42,7 +43,7 @@ function say(msg, cls = '') {
 let busy = false;
 function setBusy(on) {
   busy = on;
-  ['send', 'request', 'importBtn', 'loadExample', 'askAssistant', 'checkPlan', 'applyPlanBtn', 'planInput'].forEach(id => { $(id).disabled = on; });
+  ['send', 'request', 'importBtn', 'loadExample', 'readAbc', 'abcFileBtn', 'askAssistant', 'checkPlan', 'applyPlanBtn', 'planInput'].forEach(id => { $(id).disabled = on; });
 }
 
 function render() {
@@ -274,6 +275,20 @@ $('applyPlanBtn').onclick = () => {
   window.dispatchEvent(new CustomEvent('denting:action', { detail: 'plan-applied' }));
 };
 
+// A piece that arrives from outside - a .mid file, the example, a tune written
+// as ABC - becomes the current piece: the library it was built with stays,
+// the earlier states start over at this import, and the import is the first
+// entry in them. Every route in goes through here, so none of them can drift
+// from the others about what an import means.
+function adoptPiece(next, request, explanation) {
+  next.libraryRefs = song.libraryRefs.slice();
+  if (!next.libraryRefs.length) seedLibrary(next);
+  next.revisions = [];
+  song = next;
+  checkpoint(song, { request, explanation, source: 'import' });
+  save(); render();
+}
+
 $('importBtn').onclick = () => $('import').click();
 $('loadExample').onclick = async () => {
   if (busy) return;
@@ -284,13 +299,7 @@ $('loadExample').onclick = async () => {
     const res = await fetch('files/balonku/Balonku-assumed-timing.mid');
     if (!res.ok) throw new Error('download failed: ' + res.status);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const loaded = readSmf(bytes);
-    loaded.libraryRefs = (song.libraryRefs || []).slice();
-    if (!loaded.libraryRefs.length) seedLibrary(loaded);
-    loaded.revisions = [];
-    song = loaded;
-    checkpoint(song, { request: 'load Balonku example', explanation: 'Loaded the public Balonku assumed-timing melody.', source: 'import' });
-    save(); render();
+    adoptPiece(readSmf(bytes), 'load Balonku example', 'Loaded the public Balonku assumed-timing melody.');
     say('Loaded Balonku example: ' + song.tracks.length + ' parts, 87 notes, 56.5 seconds at the assumed 120 bpm.', 'ok');
   } catch (e) {
     say('Could not load the example: ' + e.message + '. Your previous state is unchanged.', 'err');
@@ -303,17 +312,38 @@ $('import').onchange = async () => {
   if (!f) return;
   try {
     const bytes = new Uint8Array(await f.arrayBuffer());
-    const keptLibrary = (song.libraryRefs || []).slice();
-    song = readSmf(bytes);
-    song.libraryRefs = keptLibrary;
-    if (!song.libraryRefs.length) seedLibrary(song);
-    song.revisions = [];
-    checkpoint(song, { request: 'import ' + f.name, explanation: 'Started from ' + f.name + '.', source: 'import' });
-    save(); render();
+    adoptPiece(readSmf(bytes), 'import ' + f.name, 'Started from ' + f.name + '.');
     say('Imported ' + f.name + ': ' + song.tracks.length + ' parts. Controller data is preserved.', 'ok');
   } catch (e) {
     say('Could not read ' + f.name + ': ' + e.message, 'err');
   }
+};
+
+// ABC in: the text a person pastes and the file they open take the same road.
+// The reader refuses a text it cannot read whole, so the piece is left exactly
+// as it was and the message says what did not read.
+function readAbc(text, name) {
+  if (!text.trim()) {
+    say('There is no ABC text to read. Paste a tune into the box first.', 'err');
+    return;
+  }
+  const read = abcToPiece(text);
+  if (read.refusal) {
+    say(read.refusal + ' The piece is unchanged.', 'err');
+    return;
+  }
+  adoptPiece(read.song, 'import ' + name, 'Started from ' + name + '.');
+  const notes = song.tracks.reduce((n, t) => n + t.notes.length, 0);
+  say('Imported ' + name + ': ' + song.tracks.length + ' parts, ' + notes + ' notes at ' +
+    Math.round(song.tempoMap[0].bpm) + ' bpm. ABC carries notes, metre and tempo; the parts start ' +
+    'at a plain piano, and each drum position comes back as one fixed drum sound.', 'ok');
+}
+$('readAbc').onclick = () => readAbc($('abcInput').value, 'the pasted ABC');
+$('abcFileBtn').onclick = () => $('abcFile').click();
+$('abcFile').onchange = async () => {
+  const f = $('abcFile').files[0];
+  if (!f) return;
+  readAbc(await f.text(), f.name);
 };
 
 function download(name, blob) {

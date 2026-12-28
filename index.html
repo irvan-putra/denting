@@ -51,7 +51,7 @@
 <h1>denting <span class="sub">tell your story with music</span></h1>
 <p><a href="files/balonku/Balonku-assumed-timing.mid" download>Balonku MIDI</a> · <a href="files/balonku/Balonku-assumed-timing-score.pdf">Balonku score PDF</a> <span class="note">(our transcription: supplied pitches, assumed rhythm)</span><br>
 Yoga's arrangements of the same song, hosted with his permission: <a href="files/balonku/Balonku-Ada-Lima.mid" download>first version</a> · <a href="files/balonku/Balonku-Ada-Lima-Epic-Version.mid" download>Epic version</a></p>
-<p class="note">Draft v0.4.19. Everything runs locally in your browser; your
+<p class="note">Draft v0.4.20. Everything runs locally in your browser; your
 work never leaves your device unless you export it. You direct the music
 with words; the result is a real .mid file plus handover notes a
 professional musician can pick up. <button id="guideBtn">guide me through a first song</button></p>
@@ -125,6 +125,23 @@ professional musician can pick up. <button id="guideBtn">guide me through a firs
 </fieldset>
 
 <fieldset>
+  <legend>a tune written as ABC</legend>
+  <p class="note">ABC is a text format for tunes: a few header lines for the title, the metre,
+  the tempo and the key, then the notes as letters. Paste one here or open a <code>.abc</code>
+  file, and it becomes a piece you can edit and play like any other. denting reads back what it
+  writes out, plus plain tunes in the same shape; anything outside that - tuplets, repeats, grace
+  notes, a second tune in the same text - is refused with the reason, and the piece you had stays
+  exactly as it was. ABC carries notes, metre and tempo only, so imported parts start at a plain
+  piano and each drum position comes back as one fixed drum sound.</p>
+  <textarea id="abcInput" rows="6" placeholder="X: 1&#10;T: a tune&#10;M: 4/4&#10;L: 1/4&#10;Q: 1/4=100&#10;K: C&#10;C D E F | G A B c |]"></textarea>
+  <div>
+    <button id="readAbc">Read this ABC</button>
+    <button id="abcFileBtn">Open .abc file</button>
+    <input type="file" id="abcFile" accept=".abc,.txt" style="display:none">
+  </div>
+</fieldset>
+
+<fieldset>
   <legend>does it hold together?</legend>
   <div id="checks"></div>
 </fieldset>
@@ -164,7 +181,7 @@ to think out loud without changing the music.</p>
   </div>
 </section>
 <script src="web/vendor/abcjs-basic-min.js"></script>
-<script type="module" src="web/app.js?v=0.4.19"></script>
+<script type="module" src="web/app.js?v=0.4.20"></script>
 <p class="ai-note" style="text-align:center;font:12px/1.4 system-ui,sans-serif;opacity:.7;margin:24px 12px">Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.</p>
 </body>
 </html>
