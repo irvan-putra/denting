@@ -76,10 +76,15 @@ The AI music director itself. The spec requires an AI model to do the
 musical work, but which model, which platform and who pays for each
 request are open questions (see [docs/decisions.md](docs/decisions.md)).
 This draft wires no model and makes no paid request; a request that
-needs one says so plainly. Also planned: composing from scratch, deeper
-beat-fine aiming in conversation, and the aim drawn where it applies, as a
-band over the score you can drag so the range you hear is the range you see.
-Background: [Drawing dynamic visualizations](https://vanipy.com/kaji/drawing-dynamic-visualizations/).
+needs one says so plainly. The spec author's own implementation, Sonata,
+wires one by asking the person to paste an API key and billing every
+request to it, which the no-usage-billing constraint in
+[docs/decisions.md](docs/decisions.md) rules out here (Kaji note:
+[Sonata](https://vanipy.com/kaji/sonata/)). Also planned: composing from
+scratch, deeper beat-fine aiming in conversation, and the aim drawn where
+it applies, as a band over the score you can drag so the range you hear
+is the range you see. Background:
+[Drawing dynamic visualizations](https://vanipy.com/kaji/drawing-dynamic-visualizations/).
 
 The one model looked at for that so far, YuE2, is written up in Kaji:
 [YuE2: lyrics in, a finished song out](https://vanipy.com/kaji/yue/).
@@ -122,5 +127,7 @@ One line per open item, and the line points at the issue that carries it.
 - [#4 Unit tests for the logic the browser tests reach through the page](https://github.com/irvan-putra/denting/issues/4)
 - [#5 Collect coverage from the browser flows that already run](https://github.com/irvan-putra/denting/issues/5)
 - [#6 Mutation testing: the gate, the weekly run and the first measurement](https://github.com/irvan-putra/denting/issues/6)
+
+- [#15 A promise-by-promise account: each of the spec's sixteen promises, how denting keeps it, and what is not shown yet](https://github.com/irvan-putra/denting/issues/15)
 
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
