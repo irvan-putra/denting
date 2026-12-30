@@ -15,6 +15,14 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+# The measuring binary has to be the one this repository installed. Falling back to npx would
+# resolve whatever version happens to be cached, and a figure that can move because of that is
+# a figure nobody can compare.
+if [ ! -x ./node_modules/.bin/c8 ]; then
+    echo "coverage gate: ./node_modules/.bin/c8 is missing; run npm ci first" >&2
+    exit 1
+fi
+
 exec ./node_modules/.bin/c8 \
     --all \
     --src core \
