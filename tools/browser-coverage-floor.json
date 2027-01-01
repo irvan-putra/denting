@@ -1,6 +1,20 @@
 {
   "about": "The fewest ordinary browser-coverage gaps this repository has ever recorded, and the number tools/browser-coverage-gate.py holds every run to. A gap is a range inside a function the page entered that the flows left at zero; a range no browser can reach is not a gap and belongs in tools/browser-coverage-limits.json with its proof. Irvan, 31 December 2026: a gate holds the best a repository has recorded and may only rise, so this is a record of the best, not a threshold set by hand.",
-  "rule": "The count may only fall. A run with more ordinary gaps than this number fails; a run with fewer lowers it, and the gate writes the new number itself, so the record moves with the run that earned it. This file is never raised, and nothing but a run's own measurement writes it.",
-  "floor": 5,
-  "recorded": "5 gap(s) at the commit that made the count a floor; every run since compares against it"
+  "rule": "The gap count may only fall, and it is judged at its floor plus its tolerance. The tolerance is derived, never picked: it is the widest spread ever seen between two runs of one source, and it applies at every source, because the jitter is the instrument's and not the code's - V8 compiles one more nested block lazily in one run than the other. It widens only from a pair of runs at one source, never from a run judged on its own. The line names the source the pair came from and the share of the count it excuses. No pair yet means a tolerance of zero, and the run says so.",
+  "measures": {
+    "ordinary_gaps": {
+      "floor": 5,
+      "tolerance": 0,
+      "tolerance_source": null,
+      "tolerance_pair": "no pair measured a gap yet",
+      "counts": [
+        5
+      ],
+      "totals": [
+        1019
+      ],
+      "source": "42521d9d8b3089efba4ad6e76674c0c3cfac55e11099c86843f4a9aefd66604a"
+    }
+  },
+  "recorded": "the gap count holds the fewest recorded, with the widest same-source gap ever seen as its tolerance, applied at every source"
 }

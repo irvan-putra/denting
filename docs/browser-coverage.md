@@ -16,9 +16,17 @@ demand that there be none: it holds the fewest this repository has ever recorded
   to edit a file.
 - A run at the floor passes.
 
-Every run prints `floor N gap(s), this run N gap(s)`, so nobody has to open a file to know which
-number is which. A run that failed on another line does not move the floor: it prints that it is
-not the run that moves the record.
+Every run prints the floor, the tolerance and this run's count together, so nobody has to open a
+file to know which number is which. A run that failed on another line does not move the floor: it
+prints that it is not the run that moves the record.
+
+Each count is judged at its floor plus a tolerance, and the tolerance is derived rather than
+picked: it is the widest spread ever seen between two runs of one source, where the source is a
+hash of the blobs the run measured. It applies at every source, because the jitter is the
+instrument's and not the code's - V8 compiles one more nested block lazily in one run than the
+other - and it widens only from a pair of runs at one source, never from a run being judged. Every
+run prints what it excuses as a number and a share: `tolerance 1 of 5 (20.0%)`. With no pair
+recorded yet the tolerance is zero and the line says so.
 
 The floor counts ordinary gaps only. A range no browser can reach is not a gap: it is listed in
 `tools/browser-coverage-limits.json` with the reason and the call path that proves the code still

@@ -23,7 +23,8 @@ def check(name, fn):
     print(f"PASS {name}")
 
 
-def run(report, limits, name="coverage-browser.json", floor=0, floor_file=True):
+def run(report, limits, name="coverage-browser.json", floor=0, floor_file=True, tolerance=0,
+        rec_source=None, source="s1"):
     """Run the gate over a report, a limits list and a floor, all written fresh for the case."""
     work = pathlib.Path(tempfile.mkdtemp())
     path = work / name
@@ -33,8 +34,16 @@ def run(report, limits, name="coverage-browser.json", floor=0, floor_file=True):
     limits_path.write_text(json.dumps({"limits": limits}))
     floor_path = work / "floor.json"
     if floor_file:
-        floor_path.write_text(json.dumps({"floor": floor, "about": "a case", "rule": "a case"}))
-    env = dict(os.environ, BROWSER_COVERAGE_LIMITS=str(limits_path), BROWSER_COVERAGE_FLOOR=str(floor_path))
+        counts = [floor] if not tolerance else [floor, floor + tolerance]
+        floor_path.write_text(json.dumps({"measures": {"ordinary_gaps": {
+            "floor": floor, "tolerance": tolerance, "counts": counts, "totals": [1] * len(counts),
+            "source": rec_source,
+            "tolerance_source": rec_source if tolerance else None,
+            "tolerance_pair": (f"from {floor} and {floor + tolerance} at source {rec_source}, totals 1 and 1"
+                               if tolerance else "no pair measured a gap yet")}},
+            "about": "a case", "rule": "a case"}))
+    env = dict(os.environ, BROWSER_COVERAGE_LIMITS=str(limits_path), BROWSER_COVERAGE_FLOOR=str(floor_path),
+               BROWSER_COVERAGE_SOURCE=source)
     done = subprocess.run(
         [sys.executable, str(GATE), str(path)], capture_output=True, text=True, env=env
     )
@@ -119,17 +128,17 @@ def one_entry_can_cover_several_ranges():
 def a_run_at_the_floor_passes():
     code, out, floor_path = run({"files": [file_entry([gap(), gap(30, 40)])]}, [], floor=2)
     assert code == 0, f"a run at the floor has to pass: {code} {out}"
-    assert "floor 2 gap(s), this run 2 gap(s)" in out, out
-    assert json.loads(floor_path.read_text())["floor"] == 2, "a run at the floor moved the record"
+    assert "ordinary_gaps floor 2, tolerance 0 of 2 (0.0%)" in out, out
+    assert json.loads(floor_path.read_text())["measures"]["ordinary_gaps"]["floor"] == 2, "a run at the floor moved the record"
 
 
 # One more gap than the floor is the failure the floor exists for, and the line says both numbers.
 def one_more_gap_than_the_floor_fails():
     code, out, floor_path = run({"files": [file_entry([gap(), gap(30, 40), gap(50, 60)])]}, [], floor=2)
     assert code == 1, f"a run above the floor has to fail: {code} {out}"
-    assert "floor 2 gap(s), this run 3 gap(s)" in out, out
-    assert "3 gap(s) is 1 more than the floor of 2" in out, out
-    assert json.loads(floor_path.read_text())["floor"] == 2, "a failing run moved the record"
+    assert "ordinary_gaps floor 2, tolerance 0 of 3 (0.0%)" in out, out
+    assert "ordinary_gaps is 1 over the floor of 2 plus a tolerance of 0" in out, out
+    assert json.loads(floor_path.read_text())["measures"]["ordinary_gaps"]["floor"] == 2, "a failing run moved the record"
 
 
 # Fewer gaps than the floor lowers it, and the gate writes the new number itself: a record nobody
@@ -137,9 +146,9 @@ def one_more_gap_than_the_floor_fails():
 def a_run_under_the_floor_lowers_it():
     code, out, floor_path = run({"files": [file_entry([gap()])]}, [], floor=5)
     assert code == 0, f"a run under the floor has to pass: {code} {out}"
-    assert "the floor falls from 5 to 1 gap(s)" in out, out
+    assert "the record is written - ordinary_gaps floor 1" in out, out
     written = json.loads(floor_path.read_text())
-    assert written["floor"] == 1, f"the floor was not written: {written}"
+    assert written["measures"]["ordinary_gaps"]["floor"] == 1, f"the floor was not written: {written}"
     assert written["about"] == "a case", "the file's own account of itself was lost"
 
 
@@ -153,7 +162,7 @@ def a_failed_run_does_not_lower_the_floor():
     )
     assert code == 1, f"{code} {out}"
     assert "not the run that moves the record" in out, out
-    assert json.loads(floor_path.read_text())["floor"] == 5, "a failed run moved the record"
+    assert json.loads(floor_path.read_text())["measures"]["ordinary_gaps"]["floor"] == 5, "a failed run moved the record"
 
 
 # A floor that is not there is a failure, not a free pass: the count has nothing to be held to, and
@@ -174,6 +183,26 @@ check("a run at the floor passes", a_run_at_the_floor_passes)
 check("one more gap than the floor fails", one_more_gap_than_the_floor_fails)
 check("a run under the floor lowers it", a_run_under_the_floor_lowers_it)
 check("a failed run does not lower the floor", a_failed_run_does_not_lower_the_floor)
+# A run one over the floor passes inside a measured tolerance, and the pair that set it prints.
+def a_run_inside_the_tolerance_passes():
+    code, out, floor_path = run({"files": [file_entry([gap(), gap(30, 40), gap(50, 60)])]}, [],
+                                floor=2, tolerance=1, rec_source="s1")
+    assert code == 0, f"a run inside the tolerance has to pass: {code} {out}"
+    assert "ordinary_gaps floor 2, tolerance 1 of 3 (33.3%)" in out, out
+    assert "(from 2 and 3 at source s1" in out, out
+
+
+# One more than floor plus tolerance still fails, at a source the tolerance did not come from.
+def one_more_than_floor_plus_tolerance_fails():
+    code, out, _ = run({"files": [file_entry([gap(), gap(30, 40), gap(50, 60), gap(70, 80)])]}, [],
+                       floor=2, tolerance=1, rec_source="s1", source="s2")
+    assert code == 1, f"a run over floor plus tolerance has to fail: {code} {out}"
+    assert "ordinary_gaps is 1 over the floor of 2 plus a tolerance of 1" in out, out
+    assert "a different source than this run's s2" in out, out
+
+
 check("a missing floor fails", a_missing_floor_fails)
+check("a run inside the tolerance passes", a_run_inside_the_tolerance_passes)
+check("one more than floor plus tolerance fails", one_more_than_floor_plus_tolerance_fails)
 
 print(f"browser-coverage-gate: {checks} checks passed")
