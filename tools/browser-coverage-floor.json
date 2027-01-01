@@ -9,9 +9,11 @@
       "tolerance_pair": "no pair measured a gap yet",
       "counts": [
         5,
+        5,
         5
       ],
       "totals": [
+        1019,
         1019,
         1019
       ],
