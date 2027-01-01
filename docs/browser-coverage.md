@@ -3,6 +3,32 @@
 The gate at the end of `browser-coverage.yml` reads `coverage-browser-merged.json`, which is the
 union of the ranges every flow reached. A range counts as covered when any flow covered it.
 
+## How many gaps are allowed
+
+A gap is a range inside a function a journey entered that the flows left at zero. The gate does not
+demand that there be none: it holds the fewest this repository has ever recorded, which is the
+`floor` in `tools/browser-coverage-floor.json`, and the count may only fall (Irvan, 31 December
+2026: a gate holds the best a repository has recorded and may only rise).
+
+- A run with more gaps than the floor fails, and prints both numbers.
+- A run with fewer lowers the floor. The gate writes the new number and the workflow's last step
+  commits it, so the record moves with the run that earned it rather than with someone remembering
+  to edit a file.
+- A run at the floor passes.
+
+Every run prints `floor N gap(s), this run N gap(s)`, so nobody has to open a file to know which
+number is which. A run that failed on another line does not move the floor: it prints that it is
+not the run that moves the record.
+
+The floor counts ordinary gaps only. A range no browser can reach is not a gap: it is listed in
+`tools/browser-coverage-limits.json` with the reason and the call path that proves the code still
+runs, and that file's rule is unchanged - a gap that is not listed counts, and an entry whose range
+becomes reachable fails the run until it is deleted. So the floor cannot be met by widening the
+limits file without a proof, and it cannot be met by deleting a gap's reason.
+
+The five gaps the floor was set at are filed as work, one issue each, rather than sitting here as a
+red nobody owns.
+
 ## The figure is only comparable within one browser build and one driver build
 
 The ranges come from the browser's own coverage API, and **a different browser, or a different

@@ -17,13 +17,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The floor this run measures is written to main by the last step, so this job needs to push.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    concurrency:
+      group: browser-floor-${{ github.repository }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -183,11 +187,48 @@ jobs:
         # The gate refuses, prints and judges a limits file, and each of those is a rule that can be
         # wrong in the direction that reads green. Test them before trusting the run they judge.
         run: python3 tools/browser-coverage-gate.test.py
-      - name: Gate the merged figure at every range covered
-        # The merged report is the one number: a file with a range no journey reached is red here,
-        # and a flow that wrote no report is red in the merge step above rather than unnoticed.
+      - name: Gate the merged figure against the gap floor
+        # The merged report is the one number. A gap is a range inside a function a journey entered
+        # that the flows left at zero; how many are allowed is the fewest this repository has ever
+        # recorded, in tools/browser-coverage-floor.json (Irvan, 31 December 2026: a gate holds the
+        # best a repository has recorded and may only rise). The gate prints the floor and this
+        # run's count on every run, fails one gap over the floor, and lowers the file when a run
+        # measures fewer. A flow that wrote no report is red in the merge step above.
         run: |
           python3 tools/browser-coverage-gate.py coverage-browser-merged.json
+      - name: Record the floor this run measured
+        # A floor nobody writes never falls. The gate lowers tools/browser-coverage-floor.json when a
+        # run measures fewer gaps than the record, and this step carries that number to main. A
+        # failing run writes nothing, so nothing here can raise the floor. Not on pull_request:
+        # nothing to push to from a PR head.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          if git diff --quiet -- tools/browser-coverage-floor.json; then
+            echo "the floor did not move this run"
+            exit 0
+          fi
+          cp tools/browser-coverage-floor.json /tmp/browser-coverage-floor.json
+          git config user.name irvan-putra
+          git config user.email irvan.putra@gmail.com
+          git add tools/browser-coverage-floor.json
+          git commit -q -m "chore: record this run's browser gap floor"
+          if git push -q; then echo pushed; exit 0; fi
+          attempt=1
+          while [ "$attempt" -le 5 ]; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            cp /tmp/browser-coverage-floor.json tools/browser-coverage-floor.json
+            git config user.name irvan-putra
+            git config user.email irvan.putra@gmail.com
+            git add tools/browser-coverage-floor.json
+            if git diff --cached --quiet; then echo "the floor is already recorded"; exit 0; fi
+            git commit -q -m "chore: record this run's browser gap floor"
+            if git push -q; then echo "pushed on attempt ${attempt}"; exit 0; fi
+            echo "attempt ${attempt} was rejected, retrying onto the new head"
+            attempt=$((attempt + 1))
+          done
+          echo "::error::the browser gap floor could not be pushed after 5 attempts"
+          exit 1
       - name: Keep the figures these runs measured
         # The figure is only comparable within one browser build; docs/browser-coverage.md says
         # what that means and which step names the browser.

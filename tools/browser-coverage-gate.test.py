@@ -2,8 +2,8 @@
 """The gate's own rules, tested like code.
 
 The rules are easy to get wrong in the same direction - a gap refused without saying why, a limit
-judged against a report that was never read - so they are pinned here rather than trusted to a
-careful reading.
+judged against a report that was never read, a floor that moves without a measurement - so they are
+pinned here rather than trusted to a careful reading.
 """
 import json
 import os
@@ -23,19 +23,22 @@ def check(name, fn):
     print(f"PASS {name}")
 
 
-def run(report, limits, name="coverage-browser.json"):
-    """Run the gate over a report and a limits list, both written fresh for the case."""
+def run(report, limits, name="coverage-browser.json", floor=0, floor_file=True):
+    """Run the gate over a report, a limits list and a floor, all written fresh for the case."""
     work = pathlib.Path(tempfile.mkdtemp())
     path = work / name
     if report is not None:
         path.write_text(json.dumps(report))
     limits_path = work / "limits.json"
     limits_path.write_text(json.dumps({"limits": limits}))
-    env = dict(os.environ, BROWSER_COVERAGE_LIMITS=str(limits_path))
+    floor_path = work / "floor.json"
+    if floor_file:
+        floor_path.write_text(json.dumps({"floor": floor, "about": "a case", "rule": "a case"}))
+    env = dict(os.environ, BROWSER_COVERAGE_LIMITS=str(limits_path), BROWSER_COVERAGE_FLOOR=str(floor_path))
     done = subprocess.run(
         [sys.executable, str(GATE), str(path)], capture_output=True, text=True, env=env
     )
-    return done.returncode, done.stdout + done.stderr
+    return done.returncode, done.stdout + done.stderr, floor_path
 
 
 def file_entry(gaps, covered=1, total=2):
@@ -48,21 +51,22 @@ def file_entry(gaps, covered=1, total=2):
     }
 
 
+def gap(start=10, end=20, why="the function around it never ran"):
+    return {"startOffset": start, "endOffset": end, "why": why}
+
+
 # A gap is refused for a reason the merge decided, and that reason is what tells a reader whether
-# it is a real gap or a rule that refused too much.
+# it is a real gap or a rule that refused too much. The floor is 0 here, so one gap is over it.
 def a_gap_prints_its_decision():
-    code, out = run(
-        {"files": [file_entry([{"startOffset": 10, "endOffset": 20, "why": "the function around it never ran"}])]},
-        [],
-    )
-    assert code == 1, f"a gap has to fail the gate: {code} {out}"
+    code, out, _ = run({"files": [file_entry([gap()])]}, [])
+    assert code == 1, f"a gap over the floor has to fail the gate: {code} {out}"
     assert "GAP at 10-20" in out, out
     assert "the function around it never ran" in out, f"the decision is not printed: {out}"
 
 
-# A gap the merge did not explain is still refused, and no reason is invented for it.
+# A gap the merge did not explain is still counted, and no reason is invented for it.
 def a_gap_without_a_reason_is_still_refused():
-    code, out = run({"files": [file_entry([{"startOffset": 10, "endOffset": 20}])]}, [])
+    code, out, _ = run({"files": [file_entry([{"startOffset": 10, "endOffset": 20}])]}, [])
     assert code == 1, f"{code} {out}"
     assert "GAP at 10-20" in out, out
     assert " - " not in out.split("GAP at 10-20")[1].split("\n")[0], f"a reason was invented: {out}"
@@ -70,7 +74,7 @@ def a_gap_without_a_reason_is_still_refused():
 
 # A listed range that is covered now is a failure: an entry cannot outlive its reason.
 def a_listed_limit_that_is_covered_now_fails():
-    code, out = run(
+    code, out, _ = run(
         {"files": [{"file": "/web/app.js", "covered": 2, "total": 2, "gaps": [], "ranges": []}]},
         [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}],
     )
@@ -78,11 +82,10 @@ def a_listed_limit_that_is_covered_now_fails():
     assert "delete that entry" in out, out
 
 
-
 # A missing report fails on its own. It is not evidence that a limit became reachable, so the gate
 # must not tell a reader to delete a valid entry because it could not see a report.
 def a_missing_report_does_not_judge_the_limits_file():
-    code, out = run(
+    code, out, _ = run(
         None,
         [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}],
     )
@@ -94,23 +97,71 @@ def a_missing_report_does_not_judge_the_limits_file():
 # The two numbers print on every run, so a limits list that outgrows the ordinary gaps is visible
 # in the run itself rather than in a later reading of the file.
 def the_two_numbers_print_every_run():
-    code, out = run(
-        {"files": [file_entry([{"startOffset": 10, "endOffset": 20}, {"startOffset": 30, "endOffset": 40}])]},
-        [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}],
-    )
+    code, out, _ = run({"files": [file_entry([gap(), gap(30, 40)])]},
+                       [{"file": "/web/app.js", "startOffset": 10, "endOffset": 20, "why": "never reachable"}])
     assert code == 1, f"{code} {out}"
     assert "1 range(s) credited as limits, 1 ordinary gap(s) remain" in out, out
 
 
 # One entry can cover several ranges, which is how the module-scope shapes share one reason.
 def one_entry_can_cover_several_ranges():
-    code, out = run(
-        {"files": [file_entry([{"startOffset": 10, "endOffset": 20}, {"startOffset": 30, "endOffset": 40}])]},
+    code, out, _ = run(
+        {"files": [file_entry([gap(), gap(30, 40)])]},
         [{"file": "/web/app.js", "ranges": [{"startOffset": 10, "endOffset": 20},
                                             {"startOffset": 30, "endOffset": 40}], "why": "module scope"}],
     )
     assert code == 0, f"{code} {out}"
     assert "2 range(s) credited as limits, 0 ordinary gap(s) remain" in out, out
+
+
+# The floor is a count, not a demand for zero: a run at the floor passes, and it prints the floor
+# and the count side by side so nobody has to guess which number is which.
+def a_run_at_the_floor_passes():
+    code, out, floor_path = run({"files": [file_entry([gap(), gap(30, 40)])]}, [], floor=2)
+    assert code == 0, f"a run at the floor has to pass: {code} {out}"
+    assert "floor 2 gap(s), this run 2 gap(s)" in out, out
+    assert json.loads(floor_path.read_text())["floor"] == 2, "a run at the floor moved the record"
+
+
+# One more gap than the floor is the failure the floor exists for, and the line says both numbers.
+def one_more_gap_than_the_floor_fails():
+    code, out, floor_path = run({"files": [file_entry([gap(), gap(30, 40), gap(50, 60)])]}, [], floor=2)
+    assert code == 1, f"a run above the floor has to fail: {code} {out}"
+    assert "floor 2 gap(s), this run 3 gap(s)" in out, out
+    assert "3 gap(s) is 1 more than the floor of 2" in out, out
+    assert json.loads(floor_path.read_text())["floor"] == 2, "a failing run moved the record"
+
+
+# Fewer gaps than the floor lowers it, and the gate writes the new number itself: a record nobody
+# writes is a record that never moves.
+def a_run_under_the_floor_lowers_it():
+    code, out, floor_path = run({"files": [file_entry([gap()])]}, [], floor=5)
+    assert code == 0, f"a run under the floor has to pass: {code} {out}"
+    assert "the floor falls from 5 to 1 gap(s)" in out, out
+    written = json.loads(floor_path.read_text())
+    assert written["floor"] == 1, f"the floor was not written: {written}"
+    assert written["about"] == "a case", "the file's own account of itself was lost"
+
+
+# A run that failed on another line is not the run that moves the record, even with fewer gaps: a
+# measurement taken next to a broken run is not the best this repository has recorded.
+def a_failed_run_does_not_lower_the_floor():
+    code, out, floor_path = run(
+        {"files": [file_entry([gap()])]},
+        [{"file": "/web/app.js", "startOffset": 90, "endOffset": 99, "why": "never reachable"}],
+        floor=5,
+    )
+    assert code == 1, f"{code} {out}"
+    assert "not the run that moves the record" in out, out
+    assert json.loads(floor_path.read_text())["floor"] == 5, "a failed run moved the record"
+
+
+# A floor that is not there is a failure, not a free pass: the count has nothing to be held to, and
+# a gate that cannot say what it holds is not a gate.
+def a_missing_floor_fails():
+    code, out, _ = run({"files": [file_entry([])]}, [], floor_file=False)
+    assert code == 1, f"a missing floor has to fail: {code} {out}"
+    assert "names no floor" in out, out
 
 
 check("a gap prints the decision that refused it", a_gap_prints_its_decision)
@@ -119,5 +170,10 @@ check("a listed limit that is covered now fails", a_listed_limit_that_is_covered
 check("a missing report does not judge the limits file", a_missing_report_does_not_judge_the_limits_file)
 check("the two numbers print every run", the_two_numbers_print_every_run)
 check("one entry can cover several ranges", one_entry_can_cover_several_ranges)
+check("a run at the floor passes", a_run_at_the_floor_passes)
+check("one more gap than the floor fails", one_more_gap_than_the_floor_fails)
+check("a run under the floor lowers it", a_run_under_the_floor_lowers_it)
+check("a failed run does not lower the floor", a_failed_run_does_not_lower_the_floor)
+check("a missing floor fails", a_missing_floor_fails)
 
 print(f"browser-coverage-gate: {checks} checks passed")

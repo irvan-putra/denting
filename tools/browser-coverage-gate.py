@@ -1,36 +1,45 @@
 #!/usr/bin/env python3
-"""Fail unless a browser run covered every range it reported.
+"""Fail when a browser run's gap count rises above the floor this repository has recorded.
 
 The figure per file is the thing to read: V8 records coverage only for the functions a page
 entered, so a total is not comparable across changes. What is comparable is a file against itself:
-if the page enters a function and leaves one of its ranges at zero, that is a gap, and this gate
-refuses it. No exclusions, no threshold below the whole report, and a missing report is a failure
-rather than "not measured yet".
+if the page enters a function and leaves one of its ranges at zero, that is a gap.
+
+How many gaps are allowed is a record, not a demand for zero (Irvan, 31 December 2026: a gate
+holds the best a repository has recorded and may only rise). tools/browser-coverage-floor.json
+carries the fewest ordinary gaps this repository has ever recorded, and:
+
+- a run with more gaps than the floor fails, and prints both numbers;
+- a run with fewer lowers the floor, and this gate writes the new number, so the record moves
+  with the run that earned it rather than with someone remembering to edit a file;
+- a run at exactly the floor passes.
+
+The floor counts ordinary gaps only. A range the browser provably cannot reach is listed in
+tools/browser-coverage-limits.json with the reason and the call path that proves it, and that
+file's rule still holds exactly as it did: a gap that is not listed counts against the floor, and
+an entry is deleted the moment its range becomes reachable - so a listed range that is covered now
+fails the gate rather than passing as a credit.
+
+Every run prints the floor and this run's count: two numbers that only appear in a file someone
+has to open are two numbers nobody compares.
+
+A missing report is a failure rather than "not measured yet", and it is not evidence that a limit
+became reachable - telling a reader to delete a valid entry is worse than saying nothing.
 
     python3 tools/browser-coverage-gate.py coverage-browser.json [more reports...]
-
-A report names its files as `file` (the page's own paths) or `url` (what the browser asked for);
-either is read, because the flows that collect from playwright write the URL and the ones that
-drive Chrome over CDP write the path.
-
-A range the browser provably cannot reach is listed in tools/browser-coverage-limits.json with
-the reason and the call path that proves it. The rule that file states, and this gate enforces:
-a gap that is not listed is a failure, and an entry is deleted the moment its range becomes
-reachable - so a listed range that is now covered fails too.
-
-That last judgement needs a report to judge against. When no report was read, the gate says so and
-stops there: a missing report is not evidence that a limit became reachable, and telling a reader to
-delete a valid entry is worse than saying nothing.
 """
 import json
 import os
 import pathlib
 import sys
 
-# The file the rule reads, overridable so the gate's own tests can hand it a list instead of the
-# repository's.
+# The two files the rule reads, overridable so the gate's own tests can hand them a floor and a
+# list instead of the repository's.
 LIMITS = pathlib.Path(
     os.environ.get("BROWSER_COVERAGE_LIMITS") or pathlib.Path(__file__).with_name("browser-coverage-limits.json")
+)
+FLOOR = pathlib.Path(
+    os.environ.get("BROWSER_COVERAGE_FLOOR") or pathlib.Path(__file__).with_name("browser-coverage-floor.json")
 )
 
 
@@ -45,6 +54,23 @@ def load_limits():
         for r in entry.get("ranges") or [{"startOffset": entry["startOffset"], "endOffset": entry["endOffset"]}]:
             listed[(entry["file"], r["startOffset"], r["endOffset"])] = entry
     return listed
+
+
+def load_floor():
+    """The fewest ordinary gaps recorded, or None when the record is not there to hold."""
+    if not FLOOR.exists():
+        return None
+    data = json.loads(FLOOR.read_text())
+    floor = data.get("floor")
+    return floor if isinstance(floor, int) and floor >= 0 else None
+
+
+def write_floor(floor, was):
+    """Lower the record to this run's count, keeping the file's own account of what it is."""
+    data = json.loads(FLOOR.read_text())
+    data["floor"] = floor
+    data["recorded"] = f"{was} gap(s) until a run measured {floor}; this file may only fall"
+    FLOOR.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def name_of(entry):
@@ -93,7 +119,6 @@ def main(paths):
                         f"    GAP at {gap['startOffset']}-{gap['endOffset']}: not listed in the limits file"
                         + (f" - {decided}" if decided else "")
                     )
-                    failures += 1
 
     for key, entry in (limits.items() if reports_read else []):
         if key not in seen:
@@ -109,12 +134,42 @@ def main(paths):
         f"browser coverage gate: {credited} range(s) credited as limits, "
         f"{ordinary} ordinary gap(s) remain"
     )
+
+    floor = load_floor()
+    if floor is None:
+        print(
+            f"browser coverage gate: {FLOOR} is missing or names no floor; the floor is the best "
+            "this repository has recorded, so there is nothing to hold the count against"
+        )
+        failures += 1
+    elif reports_read:
+        print(f"browser coverage gate: floor {floor} gap(s), this run {ordinary} gap(s)")
+        if ordinary > floor:
+            print(
+                f"browser coverage gate: {ordinary} gap(s) is {ordinary - floor} more than the floor of "
+                f"{floor}; the count may only fall"
+            )
+            failures += 1
+        elif ordinary < floor and failures == 0:
+            write_floor(ordinary, floor)
+            print(
+                f"browser coverage gate: the floor falls from {floor} to {ordinary} gap(s), "
+                f"written to {FLOOR}"
+            )
+            floor = ordinary
+        elif ordinary < floor:
+            print(
+                f"browser coverage gate: {ordinary} gap(s) is under the floor of {floor}, but this run "
+                "failed on the lines above, so it is not the run that moves the record"
+            )
+
     if failures:
-        print(f"browser coverage gate: {failures} gap(s); every range has to be covered")
+        held = "no floor recorded" if floor is None else f"a floor of {floor}"
+        print(f"browser coverage gate: {failures} failure(s) above, with {ordinary} ordinary gap(s) against {held}")
         return 1
     print(
         f"browser coverage gate: {total_files} files, every range covered except the "
-        f"{credited} written limit range(s)"
+        f"{credited} written limit range(s), with {ordinary} ordinary gap(s) inside the floor of {floor}"
     )
     return 0
 

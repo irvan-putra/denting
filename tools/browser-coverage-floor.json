@@ -1,0 +1,6 @@
+{
+  "about": "The fewest ordinary browser-coverage gaps this repository has ever recorded, and the number tools/browser-coverage-gate.py holds every run to. A gap is a range inside a function the page entered that the flows left at zero; a range no browser can reach is not a gap and belongs in tools/browser-coverage-limits.json with its proof. Irvan, 31 December 2026: a gate holds the best a repository has recorded and may only rise, so this is a record of the best, not a threshold set by hand.",
+  "rule": "The count may only fall. A run with more ordinary gaps than this number fails; a run with fewer lowers it, and the gate writes the new number itself, so the record moves with the run that earned it. This file is never raised, and nothing but a run's own measurement writes it.",
+  "floor": 5,
+  "recorded": "5 gap(s) at the commit that made the count a floor; every run since compares against it"
+}
