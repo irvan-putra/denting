@@ -126,7 +126,6 @@ One line per open item, and the line points at the issue that carries it.
 
 - [#4 Unit tests for the logic the browser tests reach through the page](https://github.com/irvan-putra/denting/issues/4)
 - [#5 Collect coverage from the browser flows that already run](https://github.com/irvan-putra/denting/issues/5)
-- [#6 Mutation testing: the gate, the weekly run and the first measurement](https://github.com/irvan-putra/denting/issues/6)
 - [#7 Coverage gate red on ci and browser coverage, on every head since 2e9e97c8](https://github.com/irvan-putra/denting/issues/7)
 - [#8 A caller-supplied aim is used for the plan but never described](https://github.com/irvan-putra/denting/issues/8)
 - [#9 A track with no program change is described as "program null" in the handover](https://github.com/irvan-putra/denting/issues/9)
@@ -137,7 +136,6 @@ One line per open item, and the line points at the issue that carries it.
 - [#17 a coverage point prints 100.0 while a count is short](https://github.com/irvan-putra/denting/issues/17)
 - [#18 the release gate pin still names a commit patuh no longer holds](https://github.com/irvan-putra/denting/issues/18)
 - [#19 The coverage gate should refuse to run without its install instead of resolving a different c8](https://github.com/irvan-putra/denting/issues/19)
-- [#6 Mutation testing: the gate, the weekly run and the first measurement](https://github.com/irvan-putra/denting/issues/6)
 
 - [#15 A promise-by-promise account: each of the spec's sixteen promises, how denting keeps it, and what is not shown yet](https://github.com/irvan-putra/denting/issues/15)
 
