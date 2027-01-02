@@ -134,7 +134,6 @@ jobs:
       - name: clipboard flow
         if: always()
         run: node tests/browser/clipboard-flow.cjs http://127.0.0.1:8150
-<<<<<<< ours
       # Files from other software at the edges of the reader and the writer: an
       # SMPTE time division it cannot read, a drum track and a sysex message it
       # can, and the purpose meta event it writes.
@@ -153,8 +152,6 @@ jobs:
       - name: abc edges
         if: always()
         run: node tests/browser/abc-edges.cjs http://127.0.0.1:8153
-=======
->>>>>>> theirs
       - name: Test the merge itself
         # The merge is code, so it is tested like code: a union of two flows' ranges, a file only one
         # flow loaded, vendor kept beside the figure, and a counts-only report refused rather than
@@ -182,7 +179,6 @@ jobs:
             coverage-browser-edges-flow.json \
             coverage-browser-playback-flow.json \
             coverage-browser-library-flow.json \
-<<<<<<< ours
             coverage-browser-clipboard-flow.json \
             coverage-browser-midi-edges-flow.json \
             coverage-browser-abc-flow.json \
@@ -198,12 +194,6 @@ jobs:
         # best a repository has recorded and may only rise). The gate prints the floor and this
         # run's count on every run, fails one gap over the floor, and lowers the file when a run
         # measures fewer. A flow that wrote no report is red in the merge step above.
-=======
-            coverage-browser-clipboard-flow.json
-      - name: Gate the merged figure at every range covered
-        # The merged report is the one number: a file with a range no journey reached is red here,
-        # and a flow that wrote no report is red in the merge step above rather than unnoticed.
->>>>>>> theirs
         run: |
           python3 tools/browser-coverage-gate.py coverage-browser-merged.json
       - name: Record the floor this run measured
